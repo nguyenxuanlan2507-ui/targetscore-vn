@@ -12,6 +12,15 @@ on:
           - ios
           - android
           - both
+      macos_runner:
+        description: "Máy Mac runner cho iOS (dùng intel để tránh kẹt hàng chờ arm64)"
+        required: true
+        default: "macos-15-intel"
+        type: choice
+        options:
+          - macos-15-intel
+          - macos-15
+          - macos-latest
   push:
     branches:
       - main
@@ -23,7 +32,7 @@ jobs:
   build-ios:
     name: Build iOS (.ipa chưa ký - sideload)
     if: github.event_name == 'push' || inputs.platform == 'ios' || inputs.platform == 'both'
-    runs-on: macos-latest
+    runs-on: ${{ inputs.macos_runner || 'macos-15-intel' }}
     timeout-minutes: 45
 
     steps:
