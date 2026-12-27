@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "vn.targetscore.targetscore_vn"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
