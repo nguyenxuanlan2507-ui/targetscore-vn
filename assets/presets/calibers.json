@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "note": "Đường kính đầu đạn danh định (mm). Người dùng có thể chọn 'Tuỳ chỉnh' và nhập số đo thực tế của lỗ đạn trên giấy.",
+  "calibers": [
+    { "id": "5_45", "name": "5.45 mm", "diameter_mm": 5.45 },
+    { "id": "5_56", "name": "5.56 mm", "diameter_mm": 5.56 },
+    { "id": "7_62", "name": "7.62 mm", "diameter_mm": 7.62 },
+    { "id": "9_00", "name": "9 mm", "diameter_mm": 9.0 },
+    { "id": "4_5_177", "name": "4.5 mm / .177", "diameter_mm": 4.5 },
+    { "id": "22lr", "name": ".22 LR", "diameter_mm": 5.6 }
+  ]
+}

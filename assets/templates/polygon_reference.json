@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "id": "polygon_reference",
+  "type": "POLYGON",
+  "name": "Bia vùng điểm đa giác (Mẫu tham khảo - cần hiệu chuẩn số đo thực)",
+  "description": "Mẫu minh hoạ cấu trúc JSON cho bia hình người / ngực (ví dụ bia số 4, bia số 7). Toạ độ dưới đây CHỈ LÀ SỐ GIẢ ĐỊNH để minh hoạ cấu trúc, KHÔNG phải kích thước chính thức. Hãy đo bia thật bằng thước, sao chép file này, đổi id/name và thay toàn bộ toạ độ polygon_mm (đơn vị mm, gốc (0,0) tại điểm ngắm, x sang phải, y hướng lên).",
+  "requires_calibration": true,
+  "calibration_note": "Mẫu tham khảo - cần hiệu chuẩn số đo thực",
+  "width_mm": 500.0,
+  "height_mm": 700.0,
+  "origin_offset_mm": { "x": 0.0, "y": 100.0 },
+  "aruco": {
+    "enabled": false,
+    "dictionary": "DICT_4X4_50",
+    "marker_ids": [0, 1, 2, 3],
+    "marker_size_mm": 40.0,
+    "margin_mm": 15.0
+  },
+  "zones": [
+    {
+      "label": "10",
+      "score": 10,
+      "polygon_mm": [
+        [-30.0, 50.0], [30.0, 50.0], [50.0, 30.0], [50.0, -30.0],
+        [30.0, -50.0], [-30.0, -50.0], [-50.0, -30.0], [-50.0, 30.0]
+      ]
+    },
+    {
+      "label": "9",
+      "score": 9,
+      "polygon_mm": [
+        [-70.0, 100.0], [70.0, 100.0], [110.0, 60.0], [110.0, -110.0],
+        [-110.0, -110.0], [-110.0, 60.0]
+      ]
+    },
+    {
+      "label": "8",
+      "score": 8,
+      "polygon_mm": [
+        [-150.0, 160.0], [150.0, 160.0], [200.0, 90.0], [200.0, -350.0],
+        [-200.0, -350.0], [-200.0, 90.0]
+      ]
+    }
+  ]
+}

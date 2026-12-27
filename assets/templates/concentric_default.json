@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "concentric_default",
+  "type": "CONCENTRIC",
+  "name": "Bia vòng tròn đồng tâm (mặc định, thử nghiệm)",
+  "description": "Bia vòng tròn đồng tâm cỡ đơn giản để kiểm thử: vòng 10 bán kính 10 mm, mỗi vòng ngoài cách nhau 10 mm. KHÔNG phải kích thước bia chính thức của bất kỳ loại bia quân sự nào. Có thể sửa width_mm, height_mm và bán kính các vòng cho khớp bia thật.",
+  "requires_calibration": false,
+  "calibration_note": null,
+  "width_mm": 250.0,
+  "height_mm": 250.0,
+  "origin_offset_mm": { "x": 0.0, "y": 0.0 },
+  "aruco": {
+    "enabled": false,
+    "dictionary": "DICT_4X4_50",
+    "marker_ids": [0, 1, 2, 3],
+    "marker_size_mm": 30.0,
+    "margin_mm": 10.0
+  },
+  "rings": [
+    { "score": 10, "radius_mm": 10.0 },
+    { "score": 9, "radius_mm": 20.0 },
+    { "score": 8, "radius_mm": 30.0 },
+    { "score": 7, "radius_mm": 40.0 },
+    { "score": 6, "radius_mm": 50.0 },
+    { "score": 5, "radius_mm": 60.0 },
+    { "score": 4, "radius_mm": 70.0 },
+    { "score": 3, "radius_mm": 80.0 },
+    { "score": 2, "radius_mm": 90.0 },
+    { "score": 1, "radius_mm": 100.0 }
+  ],
+  "inner_ten_radius_mm": 5.0
+}
