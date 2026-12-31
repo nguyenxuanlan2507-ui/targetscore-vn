@@ -109,6 +109,10 @@ void main() {
       if (tempDir.existsSync()) await tempDir.delete(recursive: true);
     });
 
+    final bia4Json =
+        File('assets/templates/bia_so_4_reference.json').readAsStringSync();
+    final biaChamJson =
+        File('assets/templates/bia_cham_reference.json').readAsStringSync();
     final concentricJson =
         File('assets/templates/concentric_default.json').readAsStringSync();
     final polygonJson =
@@ -127,8 +131,12 @@ void main() {
           templateRepositoryProvider.overrideWithValue(
             DefaultTemplateRepository(
               database: db,
-              loadAsset: (p) async =>
-                  p.contains('polygon') ? polygonJson : concentricJson,
+              loadAsset: (p) async {
+                if (p.contains('bia_so_4')) return bia4Json;
+                if (p.contains('bia_cham')) return biaChamJson;
+                if (p.contains('polygon')) return polygonJson;
+                return concentricJson;
+              },
             ),
           ),
           caliberPresetsProvider.overrideWith(

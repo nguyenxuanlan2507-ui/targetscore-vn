@@ -14,15 +14,16 @@ import '../../../data/templates/target_template_json.dart';
 import '../../../data/vision/image_quality_checker.dart';
 import '../../../data/vision/pipeline_models.dart';
 import '../../../data/vision/target_vision_pipeline.dart';
+import '../../../domain/entities/military_catalog.dart';
 import '../../../domain/entities/session_models.dart';
 import '../../../domain/entities/target_template.dart';
 import '../../providers/providers.dart';
 
-/// Màn hình chụp ảnh hướng dẫn 2 bước (TRƯỚC khi bắn → SAU khi bắn):
-///  * Lưới căn khung 4 góc bảng bia.
-///  * Ghost Overlay của ảnh TRƯỚC kèm thanh kéo độ mờ khi chụp ảnh SAU.
-///  * Kiểm tra chất lượng ảnh tức thì (mờ, cháy sáng, quá tối, lệch góc).
-///  * Hỗ trợ chọn ảnh từ Thư viện (Gallery) để kiểm thử.
+/// Màn hình chụp ảnh hướng dẫn:
+///  * Loạt 1/10 của tấm bia: 2 bước (TRƯỚC khi bắn bia trống → SAU khi bắn).
+///  * Loạt 2..10 của tấm bia: TỰ ĐỘNG nạp ảnh `after.jpg` của Loạt k-1 làm ảnh
+///    TRƯỚC (Rolling Baseline) + bật sẵn Ghost Overlay → chỉ cần chụp 1 ảnh SAU!
+///  * Lưu riêng bộ ảnh cho từng loạt (đảm bảo lưu đủ >= 10 tấm hình cho 10 loạt).
 class GuidedCaptureScreen extends ConsumerStatefulWidget {
   const GuidedCaptureScreen({
     super.key,
@@ -40,7 +41,9 @@ class GuidedCaptureScreen extends ConsumerStatefulWidget {
 
 class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen> {
   ShootingSession? _session;
+  ShotRound? _round;
   TargetTemplate? _template;
+  List<PreviousHole> _previousHoles = const [];
 
   CameraController? _cameraController;
   String? _cameraError;
@@ -48,6 +51,7 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen> {
 
   Uint8List? _baselineBytes;
   Uint8List? _afterBytes;
+  bool _usingAutoRollingBaseline = false;
   double _ghostOpacity = 0.40;
 
   bool _checkingQuality = false;
@@ -65,24 +69,46 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen> {
   }
 
   Future<void> _init() async {
-    final s = await ref
-        .read(sessionRepositoryProvider)
-        .getById(widget.sessionId);
+    final s =
+        await ref.read(sessionRepositoryProvider).getById(widget.sessionId);
+    final round =
+        await ref.read(roundRepositoryProvider).getById(widget.roundId);
     if (!mounted) return;
-    if (s == null) {
-      setState(() => _cameraError = 'Không tìm thấy buổi bắn.');
+    if (s == null || round == null) {
+      setState(() => _cameraError = 'Không tìm thấy buổi bắn hoặc loạt bắn.');
       return;
     }
     _session = s;
-    _template = TargetTemplateJson.parse(s.templateJson);
+    _round = round;
 
-    // Nạp lại ảnh TRƯỚC nếu lượt bắn đang dở dang.
-    final round = await ref.read(roundRepositoryProvider).getById(widget.roundId);
-    if (round?.baselineImagePath != null) {
+    // Chọn đúng mẫu bia theo vị trí bia (slot) của loạt này.
+    final slot = s.courseSlots.firstWhere(
+      (sl) => sl.slotIndex == round.targetSlotIndex,
+      orElse: () => s.courseSlots.first,
+    );
+    final allTemplates = await ref.read(templateRepositoryProvider).loadAll();
+    _template = allTemplates.firstWhere(
+      (t) => t.id == slot.templateId,
+      orElse: () => TargetTemplateJson.parse(s.templateJson),
+    );
+
+    // Nạp danh sách lỗ CŨ của các loạt trước trên cùng tấm bia giấy.
+    _previousHoles = await ref.read(roundRepositoryProvider).loadPreviousHoles(
+          sessionId: s.id,
+          targetSheetNumber: round.targetSheetNumber,
+          targetSlotIndex: round.targetSlotIndex,
+          beforeSeriesNumber: round.seriesNumber,
+        );
+
+    // Tự động nạp ảnh TRƯỚC (từ loạt trước k-1 hoặc ảnh đang chụp dở).
+    if (round.baselineImagePath != null) {
       try {
         _baselineBytes = await ref
             .read(imageStorageProvider)
-            .readBytes(round!.baselineImagePath!);
+            .readBytes(round.baselineImagePath!);
+        if (round.seriesNumber > 1) {
+          _usingAutoRollingBaseline = true;
+        }
       } catch (_) {}
     }
     if (mounted) setState(() {});
@@ -242,7 +268,10 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen> {
     }
 
     if (!_isAfterStep) {
-      setState(() => _baselineBytes = bytes);
+      setState(() {
+        _baselineBytes = bytes;
+        _usingAutoRollingBaseline = false;
+      });
     } else {
       setState(() => _afterBytes = bytes);
       await _runPipeline();
@@ -251,19 +280,24 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen> {
 
   Future<void> _runPipeline() async {
     final s = _session;
+    final r = _round;
     final t = _template;
     final base = _baselineBytes;
     final after = _afterBytes;
-    if (s == null || t == null || base == null || after == null) return;
+    if (s == null || r == null || t == null || base == null || after == null) {
+      return;
+    }
 
     setState(() {
       _processing = true;
-      _statusText = 'Đang nắn phẳng, căn chỉnh và phát hiện lỗ đạn (offline)...';
+      _statusText =
+          'Đang căn chỉnh ảnh Loạt ${r.seriesNumber}/10 và tách lỗ mới khỏi ${_previousHoles.length} lỗ cũ...';
     });
 
     final storage = ref.read(imageStorageProvider);
     final roundRepo = ref.read(roundRepositoryProvider);
     try {
+      // Lưu riêng cặp ảnh của chính loạt này (không ghi đè ảnh các loạt trước).
       final basePath =
           await storage.saveImage(widget.roundId, 'baseline.jpg', base);
       final afterPath =
@@ -284,7 +318,8 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen> {
           afterBytes: after,
           template: t,
           caliberMm: s.caliberMm,
-          declaredShots: s.shotsPerRound,
+          declaredShots: r.declaredShots,
+          previousHoles: _previousHoles,
           detector: detectorCfg,
         ),
       );
@@ -294,6 +329,14 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen> {
         'rectified.jpg',
         result.rectifiedAfterJpeg,
       );
+      // Lưu thêm ảnh nền đã nắn phẳng để chế độ Soi Zoom 10x so sánh chớp Trước ↔ Sau.
+      await storage.saveImage(
+        widget.roundId,
+        'rectified_baseline.jpg',
+        result.rectifiedBaselineJpeg,
+        generatePreview: false,
+      );
+
       final cornersJson = jsonEncode({
         'baseline': _encodePoints(result.baselineCorners),
         'after': _encodePoints(result.afterCorners),
@@ -350,21 +393,26 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final r = _round;
+    final targetTitle = r == null
+        ? ''
+        : '${r.targetSlotName ?? 'Bia'} • Loạt ${r.seriesNumber}/${RangeRules.maxSeriesPerSheet}';
     final stepTitle = _isAfterStep
-        ? 'Bước 2/2: Chụp SAU khi bắn'
-        : 'Bước 1/2: Chụp TRƯỚC khi bắn (Baseline)';
+        ? 'Chụp SAU ($targetTitle)'
+        : 'Bước 1/2: Chụp nền TRƯỚC ($targetTitle)';
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(stepTitle),
+        title: Text(stepTitle, style: const TextStyle(fontSize: 16)),
         actions: [
           if (_isAfterStep && !_processing)
             TextButton(
               onPressed: () => setState(() {
                 _baselineBytes = null;
                 _afterBytes = null;
+                _usingAutoRollingBaseline = false;
               }),
-              child: const Text('Chụp lại ảnh TRƯỚC'),
+              child: const Text('Đổi ảnh TRƯỚC'),
             ),
         ],
       ),
@@ -372,7 +420,6 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen> {
         children: [
           Column(
             children: [
-              // Hướng dẫn nhanh trên thao trường.
               Container(
                 width: double.infinity,
                 padding:
@@ -381,13 +428,14 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen> {
                     ? Colors.green.withValues(alpha: 0.2)
                     : Colors.blue.withValues(alpha: 0.2),
                 child: Text(
-                  _isAfterStep
-                      ? 'Căn khớp bóng mờ của ảnh TRƯỚC để loại bỏ lỗ cũ, vết rách và bóng khung.'
-                      : 'Đứng cách bia 1–2 mét, căn 4 góc bảng bia lọt gọn trong khung lưới.',
-                  style: const TextStyle(fontSize: 13),
+                  _usingAutoRollingBaseline && r != null
+                      ? '✓ Đã tự nạp ảnh Loạt ${r.seriesNumber - 1} làm nền (${_previousHoles.length} lỗ cũ sẽ tự triệt tiêu & bôi VÀNG). Chỉ cần căn khớp bóng mờ và chụp 1 ảnh SAU!'
+                      : (_isAfterStep
+                          ? 'Căn khớp bóng mờ của ảnh TRƯỚC để chỉ bắt 3 lỗ đạn MỚI (bôi ĐỎ).'
+                          : 'Đứng cách bia 1–2 mét, căn 4 góc bảng bia lọt gọn trong khung lưới để chụp ảnh nền ban đầu.'),
+                  style: const TextStyle(fontSize: 12.5),
                 ),
               ),
-              // Khung xem camera + Ghost Overlay + lưới căn 4 góc.
               Expanded(
                 child: Container(
                   color: Colors.black,
@@ -423,7 +471,6 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen> {
                             ),
                           ),
                         ),
-                      // Ghost Overlay ảnh TRƯỚC khi đang chụp ảnh SAU.
                       if (_isAfterStep && _baselineBytes != null)
                         IgnorePointer(
                           child: Opacity(
@@ -435,7 +482,6 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen> {
                             ),
                           ),
                         ),
-                      // Lưới căn khung 4 góc bảng bia.
                       const IgnorePointer(
                         child: CustomPaint(painter: _TargetGuidePainter()),
                       ),
@@ -443,7 +489,6 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen> {
                   ),
                 ),
               ),
-              // Thanh kéo độ mờ Ghost Overlay ở bước 2.
               if (_isAfterStep)
                 Padding(
                   padding:
@@ -463,7 +508,6 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen> {
                     ],
                   ),
                 ),
-              // Thanh nút chụp & chọn từ thư viện.
               SafeArea(
                 top: false,
                 child: Padding(
@@ -519,7 +563,6 @@ class _GuidedCaptureScreenState extends ConsumerState<GuidedCaptureScreen> {
   }
 }
 
-/// Vẽ khung căn 4 góc bảng bia và chữ thập tâm trên giao diện camera.
 class _TargetGuidePainter extends CustomPainter {
   const _TargetGuidePainter();
 
@@ -540,32 +583,26 @@ class _TargetGuidePainter extends CustomPainter {
       ..strokeWidth = 1;
     canvas.drawRect(rect, gridPaint);
 
-    // Dấu thập tâm.
     final cx = rect.center.dx;
     final cy = rect.center.dy;
     canvas.drawLine(Offset(cx - 18, cy), Offset(cx + 18, cy), gridPaint);
     canvas.drawLine(Offset(cx, cy - 18), Offset(cx, cy + 18), gridPaint);
 
-    // 4 góc chữ L sáng xanh lá.
     final cornerPaint = Paint()
       ..color = Colors.lightGreenAccent
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3.5;
     const arm = 28.0;
-    // TL
     canvas.drawLine(rect.topLeft, rect.topLeft.translate(arm, 0), cornerPaint);
     canvas.drawLine(rect.topLeft, rect.topLeft.translate(0, arm), cornerPaint);
-    // TR
     canvas.drawLine(
         rect.topRight, rect.topRight.translate(-arm, 0), cornerPaint);
     canvas.drawLine(
         rect.topRight, rect.topRight.translate(0, arm), cornerPaint);
-    // BR
     canvas.drawLine(
         rect.bottomRight, rect.bottomRight.translate(-arm, 0), cornerPaint);
     canvas.drawLine(
         rect.bottomRight, rect.bottomRight.translate(0, -arm), cornerPaint);
-    // BL
     canvas.drawLine(
         rect.bottomLeft, rect.bottomLeft.translate(arm, 0), cornerPaint);
     canvas.drawLine(

@@ -10,7 +10,12 @@ import '../../providers/providers.dart';
 class TemplatesScreen extends ConsumerWidget {
   const TemplatesScreen({super.key});
 
-  static const _builtInIds = {'concentric_default', 'polygon_reference'};
+  static const _builtInIds = {
+    'bia_so_4_reference',
+    'bia_cham_reference',
+    'concentric_default',
+    'polygon_reference',
+  };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

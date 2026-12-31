@@ -13,22 +13,21 @@ import '../../../data/templates/target_template_json.dart';
 import '../../../data/vision/marked_target_renderer.dart';
 import '../../../data/vision/perspective_rectifier.dart';
 import '../../../domain/ballistics/sight_adjustment.dart';
-import '../../../domain/entities/enums.dart';
+import '../../../domain/entities/military_catalog.dart';
 import '../../../domain/entities/session_models.dart';
 import '../../../domain/entities/target_template.dart';
 import '../../../domain/scoring/round_analyzer.dart';
-import '../../../domain/scoring/scored_shot.dart';
 import '../../controllers/hitl_editor_controller.dart';
 import '../../providers/providers.dart';
 import '../../utils/vi_formatters.dart';
 
 /// Màn hình Duyệt & Hiệu chỉnh Thủ công (Human-in-the-Loop):
-///  * InteractiveViewer phóng to/thu nhỏ mượt ảnh bia đã nắn phẳng.
-///  * Vẽ vòng lỗ đạn, `#1, #2...`, điểm, dấu thập đỏ MPI, vòng độ chụm ES.
-///  * Màu trạng thái: Xanh lá (tin cậy cao), Vàng (chồng lỗ/tin cậy thấp),
-///    Cam (liếm vạch/sát biên), Xanh dương (thủ công).
-///  * Thêm lỗ mới, kéo di chuyển tâm lỗ (tính lại điểm & MOA thời gian thực),
-///    xoá lỗ nhầm, tách làm 2 lỗ chồng, chỉnh 4 góc, chốt & lưu `VERIFIED`.
+///  * **Màu ĐỎ**: Lỗ đạn MỚI của loạt hiện tại.
+///  * **Màu VÀNG**: Lỗ đạn CŨ từ các loạt trước trên cùng tấm bia (có chú thích).
+///  * **Chức năng Soi Zoom 10x** kèm **so sánh ảnh TRƯỚC ↔ SAU** giúp người vận
+///    hành soi cận cảnh xác nhận chắc chắn có bắn trúng hay không khi có nghi ngờ.
+///  * Thêm lỗ mới, kéo di chuyển tâm lỗ, tách làm 2 lỗ, xoá lỗ nhầm, chỉnh 4 góc,
+///    và chốt điểm `VERIFIED` (gợi ý tự chuyển sang bia kế tiếp trong cùng loạt).
 class ResultReviewScreen extends ConsumerStatefulWidget {
   const ResultReviewScreen({super.key, required this.roundId});
 
@@ -43,8 +42,10 @@ class _ResultReviewScreenState extends ConsumerState<ResultReviewScreen> {
   ShootingSession? _session;
   TargetTemplate? _template;
   HitlEditorController? _editor;
+  List<PreviousHole> _previousHoles = const [];
 
   Uint8List? _rectifiedBytes;
+  Uint8List? _rectifiedBaselineBytes;
   Size _imageSize = const Size(1000, 1000);
   bool _loading = true;
   bool _saving = false;
@@ -65,7 +66,8 @@ class _ResultReviewScreenState extends ConsumerState<ResultReviewScreen> {
   }
 
   Future<void> _load() async {
-    final round = await ref.read(roundRepositoryProvider).getById(widget.roundId);
+    final round =
+        await ref.read(roundRepositoryProvider).getById(widget.roundId);
     if (round == null) {
       if (mounted) setState(() => _loading = false);
       return;
@@ -77,8 +79,25 @@ class _ResultReviewScreenState extends ConsumerState<ResultReviewScreen> {
       return;
     }
 
-    final template = TargetTemplateJson.parse(session.templateJson);
+    final slot = session.courseSlots.firstWhere(
+      (sl) => sl.slotIndex == round.targetSlotIndex,
+      orElse: () => session.courseSlots.first,
+    );
+    final allTemplates = await ref.read(templateRepositoryProvider).loadAll();
+    final template = allTemplates.firstWhere(
+      (t) => t.id == slot.templateId,
+      orElse: () => TargetTemplateJson.parse(session.templateJson),
+    );
+
+    final prevHoles = await ref.read(roundRepositoryProvider).loadPreviousHoles(
+          sessionId: session.id,
+          targetSheetNumber: round.targetSheetNumber,
+          targetSlotIndex: round.targetSlotIndex,
+          beforeSeriesNumber: round.seriesNumber,
+        );
+
     Uint8List? rectBytes;
+    Uint8List? rectBaseBytes;
     Size imgSz = Size(template.widthMm * 4, template.heightMm * 4);
     if (round.rectifiedImagePath != null) {
       final f = ImageStorageService.bestDisplayFile(round.rectifiedImagePath!);
@@ -92,6 +111,13 @@ class _ResultReviewScreenState extends ConsumerState<ResultReviewScreen> {
         );
         frame.image.dispose();
         codec.dispose();
+      }
+      // Tìm ảnh nền đã nắn phẳng cùng thư mục để phục vụ so sánh Trước ↔ Sau trong Zoom 10x.
+      final parentDir = File(round.rectifiedImagePath!).parent.path;
+      final baseRectFile =
+          File('$parentDir${Platform.pathSeparator}rectified_baseline.jpg');
+      if (baseRectFile.existsSync()) {
+        rectBaseBytes = await baseRectFile.readAsBytes();
       }
     }
 
@@ -118,25 +144,56 @@ class _ResultReviewScreenState extends ConsumerState<ResultReviewScreen> {
       _round = round;
       _session = session;
       _template = template;
+      _previousHoles = prevHoles;
       _rectifiedBytes = rectBytes;
+      _rectifiedBaselineBytes = rectBaseBytes;
       _imageSize = imgSz;
       _editor = editor;
       _loading = false;
     });
   }
 
+  Future<void> _openZoomInspector() async {
+    final editor = _editor;
+    final template = _template;
+    final round = _round;
+    if (editor == null || template == null || round == null) return;
+
+    await showDialog<void>(
+      context: context,
+      useSafeArea: false,
+      builder: (ctx) => _ZoomInspectDialog(
+        template: template,
+        editor: editor,
+        previousHoles: _previousHoles,
+        afterBytes: _rectifiedBytes,
+        baselineBytes: _rectifiedBaselineBytes,
+        imageSize: _imageSize,
+        scoringMode: round.scoringMode,
+        seriesNumber: round.seriesNumber,
+        onChanged: () {
+          if (mounted) setState(() {});
+        },
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
   Future<void> _verifyAndSave() async {
     final editor = _editor;
     final round = _round;
+    final session = _session;
     final template = _template;
-    if (editor == null || round == null || template == null) return;
+    if (editor == null || round == null || session == null || template == null) {
+      return;
+    }
 
     setState(() => _saving = true);
     try {
       final state = editor.state;
       final a = state.analysis;
 
-      // Render ảnh đã đánh dấu chính thức để lưu lịch sử & nhúng vào PDF.
+      // Render ảnh đã đánh dấu chính thức (lỗ ĐỎ mới + lỗ VÀNG cũ + chú thích).
       if (round.rectifiedImagePath != null &&
           File(round.rectifiedImagePath!).existsSync()) {
         final fullRect = await File(round.rectifiedImagePath!).readAsBytes();
@@ -144,6 +201,9 @@ class _ResultReviewScreenState extends ConsumerState<ResultReviewScreen> {
           rectifiedJpeg: fullRect,
           template: template,
           analysis: a,
+          previousHoles: _previousHoles,
+          scoringMode: round.scoringMode,
+          seriesNumber: round.seriesNumber,
         );
         final markedPath = await ref
             .read(imageStorageProvider)
@@ -164,10 +224,14 @@ class _ResultReviewScreenState extends ConsumerState<ResultReviewScreen> {
           );
 
       if (!mounted) return;
+      final hits = a.shots.where((s) => !s.isMiss).length;
+      final summary = round.isHitMissMode
+          ? 'Trúng $hits/${round.declaredShots} viên'
+          : '${a.totalScore}/${a.maxPossibleScore} điểm';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Đã chốt & lưu bảng điểm chính thức (${a.totalScore}/${a.maxPossibleScore} điểm).',
+            'Đã chốt ${round.targetSlotName ?? 'Bia'} — Loạt ${round.seriesNumber}/10 ($summary).',
           ),
         ),
       );
@@ -205,7 +269,7 @@ class _ResultReviewScreenState extends ConsumerState<ResultReviewScreen> {
     if (editor == null || round == null || session == null || template == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Duyệt kết quả')),
-        body: const Center(child: Text('Không tìm thấy dữ liệu lượt bắn.')),
+        body: const Center(child: Text('Không tìm thấy dữ liệu loạt bắn.')),
       );
     }
 
@@ -213,11 +277,25 @@ class _ResultReviewScreenState extends ConsumerState<ResultReviewScreen> {
     final a = state.analysis;
     final selected = state.selectedHole;
     final hasOverlap = state.holes.any((h) => h.isSuspectedOverlap);
+    final hasNearOld = state.holes.any((h) => h.isNearPreviousHole);
+    final hits = a.shots.where((s) => !s.isMiss).length;
+    final titleSummary = round.isHitMissMode
+        ? 'Trúng $hits/${round.declaredShots}'
+        : '${a.totalScore}/${a.maxPossibleScore}đ';
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Lượt #${round.roundNumber} • ${a.totalScore}/${a.maxPossibleScore}đ'),
+        title: Text(
+          '${round.targetSlotName ?? 'Bia'} • L${round.seriesNumber}/10 ($titleSummary)',
+          style: const TextStyle(fontSize: 16),
+        ),
         actions: [
+          IconButton(
+            key: const ValueKey('btn_open_zoom_inspect'),
+            tooltip: 'Soi Zoom 10x (Xác nhận trúng/trượt)',
+            icon: const Icon(Icons.zoom_in),
+            onPressed: _openZoomInspector,
+          ),
           IconButton(
             tooltip: 'Đặt lại thu phóng',
             icon: const Icon(Icons.center_focus_strong),
@@ -232,8 +310,11 @@ class _ResultReviewScreenState extends ConsumerState<ResultReviewScreen> {
       ),
       body: Column(
         children: [
-          // Các cảnh báo nghiệp vụ quân sự (lệch số viên, chồng lỗ, chưa hiệu chuẩn).
-          if (!a.countCheck.isMatch || hasOverlap || template.requiresCalibration)
+          // Các cảnh báo nghiệp vụ quân sự.
+          if (!a.countCheck.isMatch ||
+              hasOverlap ||
+              hasNearOld ||
+              template.requiresCalibration)
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -248,7 +329,12 @@ class _ResultReviewScreenState extends ConsumerState<ResultReviewScreen> {
                     ),
                   if (hasOverlap)
                     const Text(
-                      '⚠ Có vùng nghi vấn chồng lỗ (màu vàng). Chạm vào để "Tách làm 2 lỗ".',
+                      '⚠ Có vùng nghi vấn chồng lỗ. Chạm vào để "Tách làm 2 lỗ" hoặc mở Soi Zoom 10x.',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  if (hasNearOld)
+                    const Text(
+                      '⚠ Có lỗ mới sát vị trí lỗ cũ (vàng). Nên mở "Soi Zoom 10x" đối chiếu ảnh Trước/Sau.',
                       style: TextStyle(fontSize: 12),
                     ),
                   if (template.requiresCalibration)
@@ -260,110 +346,126 @@ class _ResultReviewScreenState extends ConsumerState<ResultReviewScreen> {
               ),
             ),
 
-          // Khu vực ảnh bia tương tác (zoom + chạm thêm/chọn/kéo lỗ đạn).
+          // Khu vực ảnh bia tương tác (zoom 0.8x–10x + chạm thêm/chọn/kéo lỗ đạn).
           Expanded(
             flex: 5,
             child: Container(
               color: Colors.black,
               width: double.infinity,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final fitted = applyBoxFit(
-                    BoxFit.contain,
-                    _imageSize,
-                    constraints.biggest,
-                  );
-                  final displaySize = fitted.destination;
-                  final mapper = _mapperFor(displaySize);
+              child: Stack(
+                children: [
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final fitted = applyBoxFit(
+                        BoxFit.contain,
+                        _imageSize,
+                        constraints.biggest,
+                      );
+                      final displaySize = fitted.destination;
+                      final mapper = _mapperFor(displaySize);
 
-                  String? hitTestHole(Offset localPos) {
-                    String? bestId;
-                    var bestDist = 26.0;
-                    for (final s in a.shots) {
-                      final px = mapper.targetMmToPixel(s.hole.center);
-                      final d = (Offset(px.x, px.y) - localPos).distance;
-                      if (d < bestDist) {
-                        bestDist = d;
-                        bestId = s.hole.id;
+                      String? hitTestHole(Offset localPos) {
+                        String? bestId;
+                        var bestDist = 26.0;
+                        for (final s in a.shots) {
+                          final px = mapper.targetMmToPixel(s.hole.center);
+                          final d = (Offset(px.x, px.y) - localPos).distance;
+                          if (d < bestDist) {
+                            bestDist = d;
+                            bestId = s.hole.id;
+                          }
+                        }
+                        return bestId;
                       }
-                    }
-                    return bestId;
-                  }
 
-                  return InteractiveViewer(
-                    transformationController: _transformCtrl,
-                    minScale: 0.8,
-                    maxScale: 6.0,
-                    panEnabled: _draggingHoleId == null,
-                    scaleEnabled: _draggingHoleId == null,
-                    child: Center(
-                      child: SizedBox(
-                        width: displaySize.width,
-                        height: displaySize.height,
-                        child: GestureDetector(
-                          onTapUp: (details) {
-                            final pos = details.localPosition;
-                            final hit = hitTestHole(pos);
-                            if (hit != null) {
-                              setState(() => editor.selectHole(hit));
-                            } else {
-                              // Chạm vùng trống → thêm lỗ mới trực tiếp.
-                              final mm = mapper.pixelToTargetMm(pos.dx, pos.dy);
-                              setState(() => editor.addHole(mm));
-                            }
-                          },
-                          onLongPressStart: (details) {
-                            final hit = hitTestHole(details.localPosition);
-                            if (hit != null) {
-                              setState(() {
-                                editor.selectHole(hit);
-                                _draggingHoleId = hit;
-                              });
-                            }
-                          },
-                          onLongPressMoveUpdate: (details) {
-                            final id = _draggingHoleId;
-                            if (id == null) return;
-                            final mm = mapper.pixelToTargetMm(
-                              details.localPosition.dx,
-                              details.localPosition.dy,
-                            );
-                            setState(() => editor.moveHole(id, mm));
-                          },
-                          onLongPressEnd: (_) {
-                            setState(() => _draggingHoleId = null);
-                          },
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              if (_rectifiedBytes != null)
-                                Image.memory(
-                                  _rectifiedBytes!,
-                                  fit: BoxFit.fill,
-                                  gaplessPlayback: true,
-                                )
-                              else
-                                Container(color: const Color(0xFF222222)),
-                              CustomPaint(
-                                painter: _TargetOverlayPainter(
-                                  template: template,
-                                  analysis: a,
-                                  mapper: mapper,
-                                  selectedHoleId: state.selectedHoleId,
-                                ),
+                      return InteractiveViewer(
+                        transformationController: _transformCtrl,
+                        minScale: 0.8,
+                        maxScale: 10.0,
+                        panEnabled: _draggingHoleId == null,
+                        scaleEnabled: _draggingHoleId == null,
+                        child: Center(
+                          child: SizedBox(
+                            width: displaySize.width,
+                            height: displaySize.height,
+                            child: GestureDetector(
+                              onTapUp: (details) {
+                                final pos = details.localPosition;
+                                final hit = hitTestHole(pos);
+                                if (hit != null) {
+                                  setState(() => editor.selectHole(hit));
+                                } else {
+                                  final mm =
+                                      mapper.pixelToTargetMm(pos.dx, pos.dy);
+                                  setState(() => editor.addHole(mm));
+                                }
+                              },
+                              onLongPressStart: (details) {
+                                final hit = hitTestHole(details.localPosition);
+                                if (hit != null) {
+                                  setState(() {
+                                    editor.selectHole(hit);
+                                    _draggingHoleId = hit;
+                                  });
+                                }
+                              },
+                              onLongPressMoveUpdate: (details) {
+                                final id = _draggingHoleId;
+                                if (id == null) return;
+                                final mm = mapper.pixelToTargetMm(
+                                  details.localPosition.dx,
+                                  details.localPosition.dy,
+                                );
+                                setState(() => editor.moveHole(id, mm));
+                              },
+                              onLongPressEnd: (_) {
+                                setState(() => _draggingHoleId = null);
+                              },
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  if (_rectifiedBytes != null)
+                                    Image.memory(
+                                      _rectifiedBytes!,
+                                      fit: BoxFit.fill,
+                                      gaplessPlayback: true,
+                                    )
+                                  else
+                                    Container(color: const Color(0xFF222222)),
+                                  CustomPaint(
+                                    painter: _TargetOverlayPainter(
+                                      template: template,
+                                      analysis: a,
+                                      previousHoles: _previousHoles,
+                                      scoringMode: round.scoringMode,
+                                      mapper: mapper,
+                                      selectedHoleId: state.selectedHoleId,
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
                         ),
-                      ),
+                      );
+                    },
+                  ),
+                  // Nút nổi mở nhanh chế độ Soi Zoom 10x so sánh Trước/Sau.
+                  Positioned(
+                    right: 10,
+                    bottom: 10,
+                    child: FilledButton.tonalIcon(
+                      onPressed: _openZoomInspector,
+                      icon: const Icon(Icons.saved_search, size: 18),
+                      label: const Text('Soi Zoom 10x'),
                     ),
-                  );
-                },
+                  ),
+                ],
               ),
             ),
           ),
 
-          // Thanh công cụ thao tác nhanh cho lỗ đang chọn + chú giải màu.
+          // Thanh công cụ thao tác nhanh cho lỗ đang chọn.
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             color: Theme.of(context).colorScheme.surfaceContainerHigh,
@@ -373,7 +475,7 @@ class _ResultReviewScreenState extends ConsumerState<ResultReviewScreen> {
                     child: Row(
                       children: [
                         Text(
-                          'Đang chọn (${selected.xMm.toStringAsFixed(1)}, '
+                          'Lỗ mới (${selected.xMm.toStringAsFixed(1)}, '
                           '${selected.yMm.toStringAsFixed(1)} mm) ',
                           style: const TextStyle(fontSize: 12),
                         ),
@@ -404,8 +506,8 @@ class _ResultReviewScreenState extends ConsumerState<ResultReviewScreen> {
                         const SizedBox(width: 4),
                         FilledButton.tonalIcon(
                           key: const ValueKey('btn_split_hole'),
-                          onPressed: () =>
-                              setState(() => editor.splitHoleIntoTwo(selected.id)),
+                          onPressed: () => setState(
+                              () => editor.splitHoleIntoTwo(selected.id)),
                           icon: const Icon(Icons.call_split, size: 18),
                           label: const Text('Tách làm 2 lỗ'),
                         ),
@@ -422,11 +524,10 @@ class _ResultReviewScreenState extends ConsumerState<ResultReviewScreen> {
                     ),
                   )
                 : const Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Expanded(
                         child: Text(
-                          'Chạm trống: thêm lỗ • Chạm giữ & kéo: dời tâm • Chạm lỗ: xoá/tách',
+                          'Chạm trống: thêm lỗ mới • Giữ & kéo: dời tâm • Bấm "Soi Zoom 10x" để kiểm chứng trúng/trượt',
                           style: TextStyle(fontSize: 11.5),
                         ),
                       ),
@@ -434,28 +535,38 @@ class _ResultReviewScreenState extends ConsumerState<ResultReviewScreen> {
                   ),
           ),
 
-          // Chú giải màu + Thống kê đạn đạo trực tiếp.
+          // Chú thích màu ĐỎ (mới) / VÀNG (cũ) + Thống kê trực tiếp.
           Expanded(
             flex: 4,
             child: ListView(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
               children: [
-                const Wrap(
-                  spacing: 10,
+                Wrap(
+                  spacing: 12,
                   runSpacing: 4,
                   children: [
-                    _LegendDot(color: Colors.greenAccent, label: 'Tin cậy cao'),
-                    _LegendDot(color: Colors.amber, label: 'Chồng lỗ/Thấp'),
-                    _LegendDot(color: Colors.deepOrangeAccent, label: 'Liếm vạch'),
-                    _LegendDot(color: Colors.lightBlueAccent, label: 'Thủ công'),
-                    _LegendDot(color: Colors.redAccent, label: 'MPI'),
+                    _LegendDot(
+                      color: const Color(0xFFFF3333),
+                      label: 'ĐỎ: Lỗ mới (Loạt ${round.seriesNumber})',
+                    ),
+                    _LegendDot(
+                      color: const Color(0xFFFFD600),
+                      label: 'VÀNG: Lỗ cũ (${_previousHoles.length})',
+                    ),
+                    const _LegendDot(
+                      color: Colors.cyanAccent,
+                      label: 'MPI / Độ chụm',
+                    ),
                   ],
                 ),
                 const SizedBox(height: 8),
-                _BallisticsSummaryCard(analysis: a),
+                _BallisticsSummaryCard(
+                  analysis: a,
+                  scoringMode: round.scoringMode,
+                ),
                 const SizedBox(height: 8),
                 Text(
-                  'Chi tiết từng viên (${a.shots.length}/${round.declaredShots})',
+                  'Chi tiết các viên Loạt ${round.seriesNumber} (${a.shots.length}/${round.declaredShots})',
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
                 const SizedBox(height: 4),
@@ -467,9 +578,14 @@ class _ResultReviewScreenState extends ConsumerState<ResultReviewScreen> {
                       ChoiceChip(
                         selected: s.hole.id == state.selectedHoleId,
                         label: Text(
-                          '#${s.number}: ${s.isInnerTen ? '${s.score}X' : '${s.score}'}'
-                          '${s.isLineBreaker ? ' •LV' : ''}'
-                          '${s.hole.isSuspectedOverlap ? ' ⚠' : ''}',
+                          round.isHitMissMode
+                              ? '#${s.number}: ${s.isMiss ? 'Trượt' : 'Trúng'}'
+                                  '${s.hole.isSuspectedOverlap ? ' ⚠Chồng' : ''}'
+                                  '${s.hole.isNearPreviousHole ? ' ⚠Sát cũ' : ''}'
+                              : '#${s.number}: ${s.isInnerTen ? '${s.score}X' : '${s.score}'}'
+                                  '${s.isLineBreaker ? ' •LV' : ''}'
+                                  '${s.hole.isSuspectedOverlap ? ' ⚠Chồng' : ''}'
+                                  '${s.hole.isNearPreviousHole ? ' ⚠Sát cũ' : ''}',
                         ),
                         onSelected: (_) =>
                             setState(() => editor.selectHole(s.hole.id)),
@@ -480,7 +596,7 @@ class _ResultReviewScreenState extends ConsumerState<ResultReviewScreen> {
             ),
           ),
 
-          // Nút chốt điểm chính thức (chỉ lưu VERIFIED khi người chấm bấm).
+          // Nút chốt điểm chính thức.
           SafeArea(
             top: false,
             child: Padding(
@@ -497,7 +613,9 @@ class _ResultReviewScreenState extends ConsumerState<ResultReviewScreen> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.verified),
-                  label: const Text('Chốt & Lưu Bảng Điểm'),
+                  label: Text(
+                    'Chốt & Lưu Loạt ${round.seriesNumber}/${RangeRules.maxSeriesPerSheet}',
+                  ),
                 ),
               ),
             ),
@@ -508,14 +626,320 @@ class _ResultReviewScreenState extends ConsumerState<ResultReviewScreen> {
   }
 }
 
+/// Hộp thoại **Soi Zoom 10x** chuyên dụng giúp người vận hành soi cận cảnh,
+/// so sánh chớp **Ảnh TRƯỚC ↔ Ảnh SAU** và xác nhận trực tiếp Trúng / Trượt /
+/// Lỗ cũ / Thêm lỗ mới ngay khi có nghi ngờ.
+class _ZoomInspectDialog extends StatefulWidget {
+  const _ZoomInspectDialog({
+    required this.template,
+    required this.editor,
+    required this.previousHoles,
+    required this.afterBytes,
+    required this.baselineBytes,
+    required this.imageSize,
+    required this.scoringMode,
+    required this.seriesNumber,
+    required this.onChanged,
+  });
+
+  final TargetTemplate template;
+  final HitlEditorController editor;
+  final List<PreviousHole> previousHoles;
+  final Uint8List? afterBytes;
+  final Uint8List? baselineBytes;
+  final Size imageSize;
+  final TargetScoringMode scoringMode;
+  final int seriesNumber;
+  final VoidCallback onChanged;
+
+  @override
+  State<_ZoomInspectDialog> createState() => _ZoomInspectDialogState();
+}
+
+class _ZoomInspectDialogState extends State<_ZoomInspectDialog> {
+  final _ctrl = TransformationController();
+  double _zoom = 2.5;
+  double _beforeBlend = 0.0; // 0 = ảnh SAU, 1 = ảnh TRƯỚC
+  bool _showOverlay = true;
+  bool _tapToAdd = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl.value = Matrix4.diagonal3Values(_zoom, _zoom, 1.0);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _setZoom(double scale) {
+    final clamped = scale.clamp(1.0, 10.0);
+    setState(() {
+      _zoom = clamped;
+      final cur = _ctrl.value.getTranslation();
+      _ctrl.value = Matrix4.identity()
+        ..translateByDouble(cur.x, cur.y, 0.0, 1.0)
+        ..scaleByDouble(clamped, clamped, 1.0, 1.0);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.editor.state;
+    final a = state.analysis;
+    final selected = state.selectedHole;
+    final hasBefore = widget.baselineBytes != null;
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        title: Text(
+          'Soi Zoom xác nhận (${_zoom.toStringAsFixed(1)}x)',
+          style: const TextStyle(fontSize: 16),
+        ),
+        actions: [
+          IconButton(
+            tooltip: _showOverlay ? 'Ẩn vòng đánh dấu' : 'Hiện vòng đánh dấu',
+            icon: Icon(_showOverlay ? Icons.visibility : Icons.visibility_off),
+            onPressed: () => setState(() => _showOverlay = !_showOverlay),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Xong'),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          // Khung ảnh phóng đại lên tới 10x.
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final fitted = applyBoxFit(
+                  BoxFit.contain,
+                  widget.imageSize,
+                  constraints.biggest,
+                );
+                final displaySize = fitted.destination;
+                final pxPerMm = displaySize.width / widget.template.widthMm;
+                final mapper = TargetCoordinateMapper(
+                  template: widget.template,
+                  widthPx: displaySize.width.round(),
+                  heightPx: displaySize.height.round(),
+                  pxPerMm: pxPerMm,
+                );
+
+                String? hitTest(Offset p) {
+                  String? best;
+                  var dist = 24.0;
+                  for (final s in a.shots) {
+                    final sp = mapper.targetMmToPixel(s.hole.center);
+                    final d = (Offset(sp.x, sp.y) - p).distance;
+                    if (d < dist) {
+                      dist = d;
+                      best = s.hole.id;
+                    }
+                  }
+                  return best;
+                }
+
+                return InteractiveViewer(
+                  transformationController: _ctrl,
+                  minScale: 1.0,
+                  maxScale: 10.0,
+                  onInteractionUpdate: (_) {
+                    final s = _ctrl.value.getMaxScaleOnAxis();
+                    if ((s - _zoom).abs() > 0.05) {
+                      setState(() => _zoom = s.clamp(1.0, 10.0));
+                    }
+                  },
+                  child: Center(
+                    child: SizedBox(
+                      width: displaySize.width,
+                      height: displaySize.height,
+                      child: GestureDetector(
+                        onTapUp: (d) {
+                          final hit = hitTest(d.localPosition);
+                          if (hit != null && !_tapToAdd) {
+                            setState(() => widget.editor.selectHole(hit));
+                            widget.onChanged();
+                          } else if (_tapToAdd) {
+                            final mm = mapper.pixelToTargetMm(
+                              d.localPosition.dx,
+                              d.localPosition.dy,
+                            );
+                            setState(() {
+                              widget.editor.addHole(mm);
+                              _tapToAdd = false;
+                            });
+                            widget.onChanged();
+                          }
+                        },
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (widget.afterBytes != null)
+                              Image.memory(
+                                widget.afterBytes!,
+                                fit: BoxFit.fill,
+                                gaplessPlayback: true,
+                              ),
+                            if (hasBefore && _beforeBlend > 0.01)
+                              Opacity(
+                                opacity: _beforeBlend,
+                                child: Image.memory(
+                                  widget.baselineBytes!,
+                                  fit: BoxFit.fill,
+                                  gaplessPlayback: true,
+                                ),
+                              ),
+                            if (_showOverlay)
+                              CustomPaint(
+                                painter: _TargetOverlayPainter(
+                                  template: widget.template,
+                                  analysis: a,
+                                  previousHoles: widget.previousHoles,
+                                  scoringMode: widget.scoringMode,
+                                  mapper: mapper,
+                                  selectedHoleId: state.selectedHoleId,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+
+          // Bảng điều khiển Soi Zoom & Xác nhận trực tiếp.
+          Container(
+            color: Theme.of(context).colorScheme.surface,
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Các mức zoom nhanh 1x - 10x.
+                  Row(
+                    children: [
+                      const Text('Zoom:', style: TextStyle(fontSize: 12)),
+                      const SizedBox(width: 6),
+                      for (final z in const [1.0, 2.5, 5.0, 8.0, 10.0])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 4),
+                          child: ChoiceChip(
+                            visualDensity: VisualDensity.compact,
+                            label: Text(
+                              '${z == z.roundToDouble() ? z.toInt() : z}x',
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                            selected: (_zoom - z).abs() < 0.4,
+                            onSelected: (_) => _setZoom(z),
+                          ),
+                        ),
+                    ],
+                  ),
+                  // Thanh gạt đối chiếu ảnh SAU ↔ TRƯỚC để kiểm chứng lỗ mới.
+                  if (hasBefore)
+                    Row(
+                      children: [
+                        const Text('SAU', style: TextStyle(fontSize: 11.5)),
+                        Expanded(
+                          child: Slider(
+                            value: _beforeBlend,
+                            min: 0.0,
+                            max: 1.0,
+                            onChanged: (v) => setState(() => _beforeBlend = v),
+                          ),
+                        ),
+                        const Text('TRƯỚC', style: TextStyle(fontSize: 11.5)),
+                        const SizedBox(width: 6),
+                        OutlinedButton(
+                          onPressed: () => setState(
+                            () => _beforeBlend = _beforeBlend > 0.5 ? 0.0 : 1.0,
+                          ),
+                          child: Text(
+                            _beforeBlend > 0.5 ? 'Xem SAU' : 'Chớp TRƯỚC',
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
+                        ),
+                      ],
+                    ),
+                  // Hành động xác nhận trúng / trượt / thêm / xoá ngay trong chế độ soi.
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      FilterChip(
+                        selected: _tapToAdd,
+                        avatar: const Icon(Icons.add_circle_outline, size: 18),
+                        label: Text(
+                          _tapToAdd
+                              ? 'Đang bật: Chạm ảnh để chấm lỗ MỚI'
+                              : '+ Chấm thêm lỗ trúng',
+                        ),
+                        onSelected: (v) => setState(() => _tapToAdd = v),
+                      ),
+                      if (selected != null) ...[
+                        FilledButton.tonalIcon(
+                          onPressed: () {
+                            setState(() {
+                              widget.editor.moveHole(
+                                selected.id,
+                                selected.center,
+                              );
+                            });
+                            widget.onChanged();
+                          },
+                          icon: const Icon(Icons.check_circle, size: 18),
+                          label: const Text('Xác nhận TRÚNG'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            setState(() {
+                              widget.editor.deleteHole(selected.id);
+                            });
+                            widget.onChanged();
+                          },
+                          icon: const Icon(Icons.close,
+                              size: 18, color: Colors.redAccent),
+                          label: const Text('Bỏ (Trượt / Lỗ cũ)'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _BallisticsSummaryCard extends StatelessWidget {
-  const _BallisticsSummaryCard({required this.analysis});
+  const _BallisticsSummaryCard({
+    required this.analysis,
+    required this.scoringMode,
+  });
 
   final RoundAnalysis analysis;
+  final TargetScoringMode scoringMode;
 
   @override
   Widget build(BuildContext context) {
     final g = analysis.group;
+    final hits = analysis.shots.where((s) => !s.isMiss).length;
+    final isHitMiss = scoringMode == TargetScoringMode.hitMiss;
+
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -529,11 +953,15 @@ class _BallisticsSummaryCard extends StatelessWidget {
               alignment: WrapAlignment.spaceBetween,
               children: [
                 Text(
-                  'Tổng: ${analysis.totalScore}/${analysis.maxPossibleScore} điểm',
+                  isHitMiss
+                      ? 'Kết quả: Trúng $hits/${analysis.countCheck.declared} viên'
+                      : 'Tổng: ${analysis.totalScore}/${analysis.maxPossibleScore} điểm',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 Text(
-                  'Vòng 10: ${analysis.tenCount} (X: ${analysis.innerTenCount})',
+                  isHitMiss
+                      ? 'Trượt: ${analysis.missCount}'
+                      : 'Vòng 10: ${analysis.tenCount} (X: ${analysis.innerTenCount})',
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               ],
@@ -582,42 +1010,90 @@ class _LegendDot extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          width: 11,
+          height: 11,
+          decoration: BoxDecoration(
+            color: color,
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white54, width: 0.8),
+          ),
         ),
-        const SizedBox(width: 4),
-        Text(label, style: const TextStyle(fontSize: 11)),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+        ),
       ],
     );
   }
 }
 
+/// Vẽ vòng đánh dấu trực tiếp trên ảnh bia:
+///  * **Màu VÀNG**: Lỗ đạn CŨ từ các loạt trước (`L1`, `L2`...).
+///  * **Màu ĐỎ**: Lỗ đạn MỚI của loạt hiện tại (`#1`, `#2`, `#3`...).
+///  * **Màu Xanh lơ**: Dấu thập MPI và vòng tròn độ chụm Extreme Spread.
 class _TargetOverlayPainter extends CustomPainter {
   const _TargetOverlayPainter({
     required this.template,
     required this.analysis,
+    required this.previousHoles,
+    required this.scoringMode,
     required this.mapper,
     required this.selectedHoleId,
   });
 
   final TargetTemplate template;
   final RoundAnalysis analysis;
+  final List<PreviousHole> previousHoles;
+  final TargetScoringMode scoringMode;
   final TargetCoordinateMapper mapper;
   final String? selectedHoleId;
 
-  static Color _colorFor(ScoredShot s) {
-    if (s.hole.source == HoleSource.manual) return Colors.lightBlueAccent;
-    if (s.hole.isSuspectedOverlap || s.hole.confidence < 0.7) {
-      return Colors.amber;
-    }
-    if (s.isLineBreaker || s.isNearBoundary) return Colors.deepOrangeAccent;
-    return Colors.greenAccent;
-  }
+  static const Color _newRed = Color(0xFFFF2E2E);
+  static const Color _oldYellow = Color(0xFFFFD600);
 
   @override
   void paint(Canvas canvas, Size size) {
-    // 1. Vẽ vòng tròn độ chụm Extreme Spread (nếu >= 2 viên).
+    final holeRadiusPx =
+        math.max(8.0, (analysis.caliberMm / 2) * mapper.pxPerMm);
+
+    // 1. Vẽ LỖ CŨ (loạt trước) bằng MÀU VÀNG.
+    for (final prev in previousHoles) {
+      final px = mapper.targetMmToPixel(Point2D(prev.xMm, prev.yMm));
+      final center = Offset(px.x, px.y);
+      canvas.drawCircle(
+        center,
+        holeRadiusPx,
+        Paint()
+          ..color = _oldYellow.withValues(alpha: 0.22)
+          ..style = PaintingStyle.fill,
+      );
+      canvas.drawCircle(
+        center,
+        holeRadiusPx,
+        Paint()
+          ..color = _oldYellow
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0,
+      );
+      canvas.drawCircle(center, 2.2, Paint()..color = _oldYellow);
+
+      final tp = TextPainter(
+        text: TextSpan(
+          text: 'Cũ L${prev.seriesNumber}',
+          style: TextStyle(
+            color: _oldYellow,
+            fontSize: 10,
+            fontWeight: FontWeight.bold,
+            backgroundColor: Colors.black.withValues(alpha: 0.65),
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, center + Offset(holeRadiusPx + 2, 2));
+    }
+
+    // 2. Vẽ vòng tròn độ chụm Extreme Spread (loạt hiện tại, >= 2 viên).
     final g = analysis.group;
     if (g != null && g.spreadPair != null && analysis.shots.length >= 2) {
       final (i, j) = g.spreadPair!;
@@ -637,13 +1113,12 @@ class _TargetOverlayPainter extends CustomPainter {
       );
     }
 
-    // 2. Vẽ từng lỗ đạn + mã số + điểm.
-    final holeRadiusPx = math.max(8.0, (analysis.caliberMm / 2) * mapper.pxPerMm);
+    // 3. Vẽ LỖ MỚI (loạt hiện tại) bằng MÀU ĐỎ.
     for (final s in analysis.shots) {
       final px = mapper.targetMmToPixel(s.hole.center);
       final center = Offset(px.x, px.y);
-      final color = _colorFor(s);
       final isSelected = s.hole.id == selectedHoleId;
+      final hasWarn = s.hole.isSuspectedOverlap || s.hole.isNearPreviousHole;
 
       if (isSelected) {
         canvas.drawCircle(
@@ -654,49 +1129,59 @@ class _TargetOverlayPainter extends CustomPainter {
             ..style = PaintingStyle.fill,
         );
       }
-
       canvas.drawCircle(
         center,
         holeRadiusPx,
         Paint()
-          ..color = color
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = isSelected ? 3.0 : 2.0,
+          ..color = _newRed.withValues(alpha: 0.25)
+          ..style = PaintingStyle.fill,
       );
-      canvas.drawCircle(center, 2.5, Paint()..color = color);
+      canvas.drawCircle(
+        center,
+        holeRadiusPx,
+        Paint()
+          ..color = _newRed
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = isSelected ? 3.2 : 2.4,
+      );
+      canvas.drawCircle(center, 2.8, Paint()..color = _newRed);
 
-      final label =
-          '#${s.number}(${s.isInnerTen ? '${s.score}X' : '${s.score}'})';
+      final scoreTag = scoringMode == TargetScoringMode.hitMiss
+          ? (s.isMiss ? 'Trượt' : 'Trúng')
+          : (s.isInnerTen ? '${s.score}X' : '${s.score}');
+      final label = '#${s.number}($scoreTag)${hasWarn ? '!' : ''}';
       final tp = TextPainter(
         text: TextSpan(
           text: label,
           style: TextStyle(
-            color: color,
+            color: Colors.white,
             fontSize: 11,
             fontWeight: FontWeight.bold,
-            backgroundColor: Colors.black.withValues(alpha: 0.65),
+            backgroundColor: _newRed.withValues(alpha: 0.85),
           ),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      tp.paint(canvas, center + Offset(holeRadiusPx + 2, -holeRadiusPx - 6));
+      tp.paint(canvas, center + Offset(holeRadiusPx + 2, -holeRadiusPx - 8));
     }
 
-    // 3. Dấu thập đỏ cho MPI.
+    // 4. Dấu thập xanh lơ cho MPI.
     if (g != null) {
       final mp = mapper.targetMmToPixel(g.mpi);
       final o = Offset(mp.x, mp.y);
-      final red = Paint()
-        ..color = Colors.redAccent
-        ..strokeWidth = 2.5
+      final cyan = Paint()
+        ..color = Colors.cyanAccent
+        ..strokeWidth = 2.2
         ..style = PaintingStyle.stroke;
-      canvas.drawLine(o + const Offset(-12, 0), o + const Offset(12, 0), red);
-      canvas.drawLine(o + const Offset(0, -12), o + const Offset(0, 12), red);
-      canvas.drawCircle(o, 5, red);
+      canvas.drawLine(o + const Offset(-11, 0), o + const Offset(11, 0), cyan);
+      canvas.drawLine(o + const Offset(0, -11), o + const Offset(0, 11), cyan);
+      canvas.drawCircle(o, 4.5, cyan);
     }
   }
 
   @override
   bool shouldRepaint(covariant _TargetOverlayPainter old) =>
-      old.analysis != analysis || old.selectedHoleId != selectedHoleId;
+      old.analysis != analysis ||
+      old.selectedHoleId != selectedHoleId ||
+      old.previousHoles != previousHoles;
 }

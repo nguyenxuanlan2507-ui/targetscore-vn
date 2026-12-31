@@ -26,13 +26,19 @@ class DriftSessionRepository implements SessionRepository {
         clickUnit:
             r.clickUnit == null ? null : ClickUnit.fromDbValue(r.clickUnit!),
         clickValue: r.clickValue,
+        weaponCode: r.weaponCode,
+        courseCode: r.courseCode,
+        courseSlotsJson: r.courseSlotsJson,
         createdAt: r.createdAt,
       );
 
   @override
   Stream<List<ShootingSession>> watchAll() {
     final query = _db.select(_db.sessions)
-      ..orderBy([(t) => OrderingTerm.desc(t.createdAt), (t) => OrderingTerm.desc(t.id)]);
+      ..orderBy([
+        (t) => OrderingTerm.desc(t.createdAt),
+        (t) => OrderingTerm.desc(t.id),
+      ]);
     return query.watch().map((rows) => rows.map(_map).toList());
   }
 
@@ -55,6 +61,9 @@ class DriftSessionRepository implements SessionRepository {
     String? weatherNote,
     ClickUnit? clickUnit,
     double? clickValue,
+    String? weaponCode,
+    String? courseCode,
+    String? courseSlotsJson,
   }) {
     return _db.into(_db.sessions).insert(
           SessionsCompanion.insert(
@@ -69,6 +78,9 @@ class DriftSessionRepository implements SessionRepository {
             weatherNote: Value(weatherNote),
             clickUnit: Value(clickUnit?.dbValue),
             clickValue: Value(clickValue),
+            weaponCode: Value(weaponCode),
+            courseCode: Value(courseCode),
+            courseSlotsJson: Value(courseSlotsJson),
           ),
         );
   }

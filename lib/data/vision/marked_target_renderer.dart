@@ -5,17 +5,18 @@ import 'dart:typed_data';
 import 'package:opencv_dart/opencv_dart.dart' as cv;
 
 import '../../core/geometry/point2d.dart';
-import '../../domain/entities/enums.dart';
+import '../../domain/entities/military_catalog.dart';
 import '../../domain/entities/score_zone.dart';
 import '../../domain/entities/target_template.dart';
 import '../../domain/scoring/round_analyzer.dart';
-import '../../domain/scoring/scored_shot.dart';
 import 'mat_scope.dart';
 import 'perspective_rectifier.dart';
 import 'vision_image_io.dart';
 
-/// Vẽ vòng bao lỗ đạn, mã số `#1, #2...`, điểm, dấu thập đỏ **MPI** và vòng
-/// độ chụm **Extreme Spread** lên ảnh bia đã nắn phẳng để lưu lịch sử & xuất PDF.
+/// Vẽ vòng bao lỗ đạn lên ảnh bia đã nắn phẳng để lưu lịch sử & xuất PDF:
+///  * **Màu ĐỎ**: Lỗ đạn MỚI (loạt bắn hiện tại) + mã `#1, #2...` & điểm / Trúng.
+///  * **Màu VÀNG**: Lỗ đạn CŨ (từ các loạt bắn trước trên cùng tấm bia) + nhãn `L1`, `L2`...
+///  * **Chú thích (Legend)** in rõ ở góc trên ảnh.
 class MarkedTargetRenderer {
   const MarkedTargetRenderer._();
 
@@ -24,6 +25,9 @@ class MarkedTargetRenderer {
     required Uint8List rectifiedJpeg,
     required TargetTemplate template,
     required RoundAnalysis analysis,
+    List<PreviousHole> previousHoles = const [],
+    TargetScoringMode scoringMode = TargetScoringMode.ring5To10,
+    int? seriesNumber,
     int jpegQuality = 88,
   }) {
     return Isolate.run(
@@ -31,6 +35,9 @@ class MarkedTargetRenderer {
         rectifiedJpeg: rectifiedJpeg,
         template: template,
         analysis: analysis,
+        previousHoles: previousHoles,
+        scoringMode: scoringMode,
+        seriesNumber: seriesNumber,
         jpegQuality: jpegQuality,
       ),
     );
@@ -40,6 +47,9 @@ class MarkedTargetRenderer {
     required Uint8List rectifiedJpeg,
     required TargetTemplate template,
     required RoundAnalysis analysis,
+    List<PreviousHole> previousHoles = const [],
+    TargetScoringMode scoringMode = TargetScoringMode.ring5To10,
+    int? seriesNumber,
     int jpegQuality = 88,
   }) {
     final scope = MatScope();
@@ -55,20 +65,25 @@ class MarkedTargetRenderer {
         pxPerMm: pxPerMm,
       );
 
-      final scaleFactor = (math.max(img.cols, img.rows) / 1200.0).clamp(0.7, 2.0);
+      final scaleFactor =
+          (math.max(img.cols, img.rows) / 1200.0).clamp(0.7, 2.0);
       final lineThin = math.max(1, (1.5 * scaleFactor).round());
       final lineMed = math.max(2, (2.5 * scaleFactor).round());
-      final fontScale = 0.62 * scaleFactor;
+      final fontScale = 0.58 * scaleFactor;
 
-      // 1. Vẽ nhẹ tâm ngắm (0, 0) & các vùng đa giác (nếu bia đa giác).
+      // Màu chuẩn BGR (OpenCV):
+      final colorNewRed = cv.Scalar(35, 35, 250); // ĐỎ: Lỗ mới
+      final colorOldYellow = cv.Scalar(0, 220, 255); // VÀNG: Lỗ cũ
+      final colorCyan = cv.Scalar(235, 220, 30); // Xanh lơ: tâm / MPI / đa giác
+
+      // 1. Vẽ nhẹ tâm ngắm (0, 0) & khung đa giác nếu là bia đa giác.
       final originPx = mapper.targetMmToPixel(Point2D.origin);
       final ox = originPx.x.round();
       final oy = originPx.y.round();
-      final cross = (12 * scaleFactor).round();
-      final cyan = cv.Scalar(220, 220, 0); // BGR
-      cv.line(img, cv.Point(ox - cross, oy), cv.Point(ox + cross, oy), cyan,
+      final cross = (10 * scaleFactor).round();
+      cv.line(img, cv.Point(ox - cross, oy), cv.Point(ox + cross, oy), colorCyan,
           thickness: lineThin);
-      cv.line(img, cv.Point(ox, oy - cross), cv.Point(ox, oy + cross), cyan,
+      cv.line(img, cv.Point(ox, oy - cross), cv.Point(ox, oy + cross), colorCyan,
           thickness: lineThin);
 
       if (template is PolygonTemplate) {
@@ -81,13 +96,50 @@ class MarkedTargetRenderer {
               }(),
           ];
           final vecs = scope.add(cv.VecVecPoint.fromList([pts]));
-          cv.polylines(img, vecs, true, cyan, thickness: lineThin);
+          cv.polylines(img, vecs, true, colorCyan, thickness: lineThin);
         }
       }
 
-      // 2. Vòng tròn độ chụm Extreme Spread (nếu >= 2 viên).
+      final holeRadiusPx = math.max(
+        (8 * scaleFactor).round(),
+        (analysis.caliberMm / 2.0 * pxPerMm).round(),
+      );
+
+      // 2. Vẽ LỖ ĐẠN CŨ (loạt trước) bằng màu VÀNG.
+      for (final prev in previousHoles) {
+        final p = mapper.targetMmToPixel(Point2D(prev.xMm, prev.yMm));
+        final cx = p.x.round();
+        final cy = p.y.round();
+        cv.circle(
+          img,
+          cv.Point(cx, cy),
+          holeRadiusPx,
+          colorOldYellow,
+          thickness: lineMed,
+        );
+        cv.circle(
+          img,
+          cv.Point(cx, cy),
+          math.max(2, lineThin),
+          colorOldYellow,
+          thickness: -1,
+        );
+        final tag = 'L${prev.seriesNumber}';
+        final tx = (cx + holeRadiusPx + 3).clamp(4, img.cols - 80);
+        final ty = (cy + holeRadiusPx + 4).clamp(24, img.rows - 8);
+        cv.putText(img, tag, cv.Point(tx, ty), cv.FONT_HERSHEY_SIMPLEX,
+            fontScale * 0.85, cv.Scalar(0, 0, 0),
+            thickness: lineMed + 1);
+        cv.putText(img, tag, cv.Point(tx, ty), cv.FONT_HERSHEY_SIMPLEX,
+            fontScale * 0.85, colorOldYellow,
+            thickness: lineThin);
+      }
+
+      // 3. Vòng tròn độ chụm Extreme Spread cho loạt hiện tại (nếu >= 2 viên).
       final group = analysis.group;
-      if (group != null && group.spreadPair != null && analysis.shots.length >= 2) {
+      if (group != null &&
+          group.spreadPair != null &&
+          analysis.shots.length >= 2) {
         final (i, j) = group.spreadPair!;
         final a = analysis.shots[i].hole.center;
         final b = analysis.shots[j].hole.center;
@@ -99,32 +151,40 @@ class MarkedTargetRenderer {
             img,
             cv.Point(midPx.x.round(), midPx.y.round()),
             radPx,
-            cv.Scalar(255, 180, 90), // xanh lơ nhạt
+            colorCyan,
             thickness: lineThin,
           );
         }
       }
 
-      // 3. Vẽ từng lỗ đạn theo màu trạng thái.
-      final holeRadiusPx = math.max(
-        (8 * scaleFactor).round(),
-        (analysis.caliberMm / 2.0 * pxPerMm).round(),
-      );
-
+      // 4. Vẽ LỖ ĐẠN MỚI (loạt hiện tại) bằng màu ĐỎ.
       for (final shot in analysis.shots) {
         final p = mapper.targetMmToPixel(shot.hole.center);
         final cx = p.x.round();
         final cy = p.y.round();
-        final color = _colorForShot(shot);
 
-        cv.circle(img, cv.Point(cx, cy), holeRadiusPx, color, thickness: lineMed);
-        cv.circle(img, cv.Point(cx, cy), math.max(2, lineMed), color,
-            thickness: -1);
+        // Đĩa đỏ mờ nổi bật + viền đỏ đậm.
+        cv.circle(
+          img,
+          cv.Point(cx, cy),
+          holeRadiusPx,
+          colorNewRed,
+          thickness: lineMed + 1,
+        );
+        cv.circle(
+          img,
+          cv.Point(cx, cy),
+          math.max(3, lineMed),
+          colorNewRed,
+          thickness: -1,
+        );
 
-        final tag = '#${shot.number}(${shot.isInnerTen ? '${shot.score}X' : '${shot.score}'})';
-        final tx = (cx + holeRadiusPx + 4).clamp(4, img.cols - 120);
-        final ty = (cy - holeRadiusPx - 4).clamp(24, img.rows - 8);
-        // Viền đen chữ màu để đọc rõ trên cả nền trắng lẫn vòng đen.
+        final scoreLabel = scoringMode == TargetScoringMode.hitMiss
+            ? (shot.isMiss ? 'Truot' : 'Trung')
+            : (shot.isInnerTen ? '${shot.score}X' : '${shot.score}');
+        final tag = '#${shot.number}($scoreLabel)';
+        final tx = (cx + holeRadiusPx + 4).clamp(4, img.cols - 150);
+        final ty = (cy - holeRadiusPx - 4).clamp(26, img.rows - 8);
         cv.putText(
           img,
           tag,
@@ -140,57 +200,78 @@ class MarkedTargetRenderer {
           cv.Point(tx, ty),
           cv.FONT_HERSHEY_SIMPLEX,
           fontScale,
-          color,
+          colorNewRed,
           thickness: lineMed,
         );
       }
 
-      // 4. Dấu thập đỏ cho MPI (điểm chạm trung bình).
+      // 5. Dấu thập xanh lơ cho MPI (điểm chạm trung bình loạt hiện tại).
       if (group != null) {
         final mp = mapper.targetMmToPixel(group.mpi);
         final mx = mp.x.round();
         final my = mp.y.round();
-        final arm = (18 * scaleFactor).round();
-        final red = cv.Scalar(30, 30, 245); // BGR đỏ nổi bật
-        cv.line(img, cv.Point(mx - arm, my), cv.Point(mx + arm, my), red,
-            thickness: lineMed + 1);
-        cv.line(img, cv.Point(mx, my - arm), cv.Point(mx, my + arm), red,
-            thickness: lineMed + 1);
-        cv.circle(img, cv.Point(mx, my), (6 * scaleFactor).round(), red,
-            thickness: lineThin);
+        final arm = (16 * scaleFactor).round();
+        cv.line(img, cv.Point(mx - arm, my), cv.Point(mx + arm, my), colorCyan,
+            thickness: lineMed);
+        cv.line(img, cv.Point(mx, my - arm), cv.Point(mx, my + arm), colorCyan,
+            thickness: lineMed);
         cv.putText(
           img,
           'MPI',
           cv.Point((mx + arm + 4).clamp(4, img.cols - 60),
               (my + 6).clamp(24, img.rows - 8)),
           cv.FONT_HERSHEY_SIMPLEX,
-          fontScale,
-          red,
+          fontScale * 0.85,
+          colorCyan,
           thickness: lineMed,
         );
       }
+
+      // 6. Hộp chú thích màu (Legend) ngay góc trên bên trái ảnh.
+      final boxW = (340 * scaleFactor).round().clamp(180, img.cols - 16);
+      final boxH = (76 * scaleFactor).round().clamp(48, img.rows - 16);
+      cv.rectangle(
+        img,
+        cv.Rect(8, 8, boxW, boxH),
+        cv.Scalar(20, 20, 20),
+        thickness: -1,
+      );
+      cv.rectangle(
+        img,
+        cv.Rect(8, 8, boxW, boxH),
+        cv.Scalar(200, 200, 200),
+        thickness: lineThin,
+      );
+      final dotR = (7 * scaleFactor).round();
+      final y1 = 8 + (boxH * 0.34).round();
+      final y2 = 8 + (boxH * 0.74).round();
+      final xDot = 8 + (20 * scaleFactor).round();
+      final xText = 8 + (36 * scaleFactor).round();
+      final seriesTag = seriesNumber != null ? ' (Loat $seriesNumber)' : '';
+      cv.circle(img, cv.Point(xDot, y1), dotR, colorNewRed, thickness: -1);
+      cv.putText(
+        img,
+        'DO: Lo moi$seriesTag',
+        cv.Point(xText, y1 + (5 * scaleFactor).round()),
+        cv.FONT_HERSHEY_SIMPLEX,
+        fontScale * 0.8,
+        cv.Scalar(255, 255, 255),
+        thickness: lineThin,
+      );
+      cv.circle(img, cv.Point(xDot, y2), dotR, colorOldYellow, thickness: -1);
+      cv.putText(
+        img,
+        'VANG: Lo cu (${previousHoles.length})',
+        cv.Point(xText, y2 + (5 * scaleFactor).round()),
+        cv.FONT_HERSHEY_SIMPLEX,
+        fontScale * 0.8,
+        cv.Scalar(255, 255, 255),
+        thickness: lineThin,
+      );
 
       return VisionImageIo.encodeJpeg(img, jpegQuality);
     } finally {
       scope.dispose();
     }
-  }
-
-  /// Quy ước màu BGR (OpenCV) khớp giao diện kiểm duyệt:
-  ///  * Xanh dương: chấm / chỉnh thủ công
-  ///  * Vàng: nghi vấn chồng lỗ hoặc độ tin cậy thấp (< 0.7)
-  ///  * Cam: đạn liếm vạch / sát biên
-  ///  * Xanh lá: tin cậy cao
-  static cv.Scalar _colorForShot(ScoredShot shot) {
-    if (shot.hole.source == HoleSource.manual) {
-      return cv.Scalar(245, 150, 30); // Xanh dương
-    }
-    if (shot.hole.isSuspectedOverlap || shot.hole.confidence < 0.7) {
-      return cv.Scalar(0, 220, 255); // Vàng
-    }
-    if (shot.isLineBreaker || shot.isNearBoundary) {
-      return cv.Scalar(0, 145, 255); // Cam
-    }
-    return cv.Scalar(60, 220, 60); // Xanh lá
   }
 }

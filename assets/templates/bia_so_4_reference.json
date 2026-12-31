@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "bia_so_4_reference",
+  "type": "CONCENTRIC",
+  "name": "Bia số 4 — Tính điểm vòng 5–10 (Mẫu tham khảo - cần hiệu chuẩn số đo thực)",
+  "description": "Mẫu cấu trúc JSON cho Bia số 4 chỉ tính điểm từ vòng 5 đến vòng 10 (ngoài vòng 5 = 0 điểm). Kích thước bên dưới là số tham khảo để kiểm thử, hãy hiệu chuẩn theo số đo thước thực tế tại đơn vị.",
+  "requires_calibration": true,
+  "calibration_note": "Mẫu tham khảo Bia số 4 (vòng 5–10) - cần hiệu chuẩn số đo thực",
+  "width_mm": 500.0,
+  "height_mm": 500.0,
+  "origin_offset_mm": { "x": 0.0, "y": 0.0 },
+  "aruco": {
+    "enabled": false,
+    "dictionary": "DICT_4X4_50",
+    "marker_ids": [0, 1, 2, 3],
+    "marker_size_mm": 40.0,
+    "margin_mm": 15.0
+  },
+  "rings": [
+    { "score": 10, "radius_mm": 50.0 },
+    { "score": 9, "radius_mm": 80.0 },
+    { "score": 8, "radius_mm": 110.0 },
+    { "score": 7, "radius_mm": 140.0 },
+    { "score": 6, "radius_mm": 170.0 },
+    { "score": 5, "radius_mm": 200.0 }
+  ],
+  "inner_ten_radius_mm": 25.0
+}

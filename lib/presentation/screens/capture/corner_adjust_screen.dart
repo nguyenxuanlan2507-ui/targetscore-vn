@@ -11,6 +11,7 @@ import '../../../core/geometry/point2d.dart';
 import '../../../data/templates/target_template_json.dart';
 import '../../../data/vision/pipeline_models.dart';
 import '../../../data/vision/target_vision_pipeline.dart';
+import '../../../domain/entities/military_catalog.dart';
 import '../../../domain/entities/session_models.dart';
 import '../../../domain/entities/target_template.dart';
 import '../../providers/providers.dart';
@@ -30,6 +31,7 @@ class _CornerAdjustScreenState extends ConsumerState<CornerAdjustScreen> {
   ShotRound? _round;
   ShootingSession? _session;
   TargetTemplate? _template;
+  List<PreviousHole> _previousHoles = const [];
 
   Uint8List? _baseBytes;
   Uint8List? _afterBytes;
@@ -104,11 +106,28 @@ class _CornerAdjustScreenState extends ConsumerState<CornerAdjustScreen> {
       } catch (_) {}
     }
 
+    final slot = session.courseSlots.firstWhere(
+      (sl) => sl.slotIndex == round.targetSlotIndex,
+      orElse: () => session.courseSlots.first,
+    );
+    final allTemplates = await ref.read(templateRepositoryProvider).loadAll();
+    final template = allTemplates.firstWhere(
+      (t) => t.id == slot.templateId,
+      orElse: () => TargetTemplateJson.parse(session.templateJson),
+    );
+    final prevHoles = await ref.read(roundRepositoryProvider).loadPreviousHoles(
+          sessionId: session.id,
+          targetSheetNumber: round.targetSheetNumber,
+          targetSlotIndex: round.targetSlotIndex,
+          beforeSeriesNumber: round.seriesNumber,
+        );
+
     if (!mounted) return;
     setState(() {
       _round = round;
       _session = session;
-      _template = TargetTemplateJson.parse(session.templateJson);
+      _template = template;
+      _previousHoles = prevHoles;
       _baseBytes = baseBytes;
       _afterBytes = afterBytes;
       _baseSize = baseSize;
@@ -149,6 +168,7 @@ class _CornerAdjustScreenState extends ConsumerState<CornerAdjustScreen> {
           declaredShots: _round!.declaredShots,
           baselineCorners: _baseCorners,
           afterCorners: _afterCorners,
+          previousHoles: _previousHoles,
           detector: detectorCfg,
         ),
       );
@@ -158,6 +178,12 @@ class _CornerAdjustScreenState extends ConsumerState<CornerAdjustScreen> {
         widget.roundId,
         'rectified.jpg',
         res.rectifiedAfterJpeg,
+      );
+      await storage.saveImage(
+        widget.roundId,
+        'rectified_baseline.jpg',
+        res.rectifiedBaselineJpeg,
+        generatePreview: false,
       );
       final cornersJson = jsonEncode({
         'baseline': [for (final p in _baseCorners) [p.x, p.y]],

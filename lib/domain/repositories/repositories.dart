@@ -2,6 +2,7 @@ import '../../core/geometry/point2d.dart';
 import '../entities/bullet_hole.dart';
 import '../entities/caliber_preset.dart';
 import '../entities/enums.dart';
+import '../entities/military_catalog.dart';
 import '../entities/session_models.dart';
 import '../entities/target_template.dart';
 
@@ -31,13 +32,16 @@ abstract class SessionRepository {
     String? weatherNote,
     ClickUnit? clickUnit,
     double? clickValue,
+    String? weaponCode,
+    String? courseCode,
+    String? courseSlotsJson,
   });
 
   /// Xoá buổi bắn cùng toàn bộ lượt bắn và lỗ đạn liên quan.
   Future<void> delete(int id);
 }
 
-/// Lượt bắn và lỗ đạn.
+/// Lượt bắn và lỗ đạn (hỗ trợ chu kỳ 10 loạt / 1 tấm bia & nhiều bia / 1 loạt).
 abstract class RoundRepository {
   Stream<List<ShotRound>> watchBySession(int sessionId);
   Future<ShotRound?> getById(int id);
@@ -47,6 +51,29 @@ abstract class RoundRepository {
     required int sessionId,
     required int declaredShots,
     int? shooterId,
+    int seriesNumber = 1,
+    int targetSheetNumber = 1,
+    int targetSlotIndex = 0,
+    String? targetSlotName,
+    TargetScoringMode scoringMode = TargetScoringMode.ring5To10,
+    String? baselineImagePath,
+  });
+
+  /// Lấy toàn bộ lỗ đạn CŨ (đã chốt `VERIFIED`) của các loạt trước
+  /// (`seriesNumber < beforeSeriesNumber`) trên CÙNG tấm bia giấy
+  /// (`sessionId`, `targetSheetNumber`, `targetSlotIndex`).
+  Future<List<PreviousHole>> loadPreviousHoles({
+    required int sessionId,
+    required int targetSheetNumber,
+    required int targetSlotIndex,
+    required int beforeSeriesNumber,
+  });
+
+  /// Lấy lượt bắn mới nhất của một vị trí bia trong buổi bắn (phục vụ tự động
+  /// nối tiếp ảnh nền Loạt `k-1` → Loạt `k` và đếm chu kỳ 10 loạt).
+  Future<ShotRound?> findLatestForSlot({
+    required int sessionId,
+    required int targetSlotIndex,
   });
 
   Future<void> updateImages(

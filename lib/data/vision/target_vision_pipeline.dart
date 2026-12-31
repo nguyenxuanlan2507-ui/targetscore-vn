@@ -1,4 +1,5 @@
 import 'dart:isolate';
+import 'dart:math' as math;
 
 import '../../core/error/app_failure.dart';
 import '../../core/geometry/point2d.dart';
@@ -204,24 +205,65 @@ class TargetVisionPipeline {
       final rawHoles = await detector.detect(detectionInput);
       millis['detect'] = stepSw.elapsedMilliseconds;
 
-      // Bước 6: Quy đổi toạ độ mm + xử lý bất thường quân sự (chồng lỗ / lệch số viên).
+      // Bước 6: Quy đổi toạ độ mm + đối chiếu lỗ cũ loạt trước + bất thường quân sự.
       final holes = <BulletHole>[];
       var estimatedShots = 0;
+      var suppressedOldEdgeNoise = 0;
+      final expectedAreaMm2 = math.pi * math.pow(request.caliberMm / 2.0, 2);
+      final oldMatchRadiusMm = request.caliberMm * 0.75;
+
       for (var i = 0; i < rawHoles.length; i++) {
         final d = rawHoles[i];
         final mm = geometry.pixelToTargetMm(d.xPx, d.yPx);
+
+        // Lớp bảo vệ 2 (chống nhận nhầm lỗ cũ trong chuỗi 10 loạt):
+        // Nếu ứng viên nằm trùng vị trí lỗ cũ của loạt trước:
+        //  - Diện tích nhỏ (< 0.55 lần 1 lỗ) -> nhiễu mép giấy cũ bị rách nhẹ -> lọc bỏ.
+        //  - Diện tích đáng kể -> giữ lại và gắn cờ `nearPreviousHole` để soi zoom xác nhận.
+        var nearOld = false;
+        for (final prev in request.previousHoles) {
+          final dx = mm.x - prev.xMm;
+          final dy = mm.y - prev.yMm;
+          if (math.sqrt(dx * dx + dy * dy) <= oldMatchRadiusMm) {
+            nearOld = true;
+            break;
+          }
+        }
+        if (nearOld && d.areaMm2 < expectedAreaMm2 * 0.55) {
+          suppressedOldEdgeNoise++;
+          continue;
+        }
+
         final flags = <HoleFlag>{
           if (d.suspectedOverlap) HoleFlag.suspectedOverlap,
+          if (nearOld) HoleFlag.nearPreviousHole,
         };
         estimatedShots += d.estimatedCount;
         holes.add(
           BulletHole(
-            id: 'auto_${i + 1}',
+            id: 'auto_${holes.length + 1}',
             center: mm,
-            confidence: d.confidence,
+            confidence: nearOld ? math.min(d.confidence, 0.55) : d.confidence,
             source: HoleSource.auto,
             flags: flags,
             areaMm2: d.areaMm2,
+          ),
+        );
+      }
+
+      if (suppressedOldEdgeNoise > 0) {
+        warnings.add(
+          VisionWarning(
+            'suppressed_old_hole_noise',
+            'Đã tự lọc bỏ $suppressedOldEdgeNoise vết nhiễu nằm trùng vị trí lỗ cũ loạt trước.',
+          ),
+        );
+      }
+      if (holes.any((h) => h.isNearPreviousHole)) {
+        warnings.add(
+          const VisionWarning(
+            'near_previous_hole',
+            'Có lỗ mới nằm sát lỗ cũ (vàng). Hãy mở "Soi Zoom" so sánh ảnh Trước/Sau để xác nhận.',
           ),
         );
       }

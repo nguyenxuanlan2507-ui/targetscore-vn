@@ -493,6 +493,39 @@ class $SessionsTable extends Sessions
     type: DriftSqlType.double,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _weaponCodeMeta = const VerificationMeta(
+    'weaponCode',
+  );
+  @override
+  late final GeneratedColumn<String> weaponCode = GeneratedColumn<String>(
+    'weapon_code',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _courseCodeMeta = const VerificationMeta(
+    'courseCode',
+  );
+  @override
+  late final GeneratedColumn<String> courseCode = GeneratedColumn<String>(
+    'course_code',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _courseSlotsJsonMeta = const VerificationMeta(
+    'courseSlotsJson',
+  );
+  @override
+  late final GeneratedColumn<String> courseSlotsJson = GeneratedColumn<String>(
+    'course_slots_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -519,6 +552,9 @@ class $SessionsTable extends Sessions
     weatherNote,
     clickUnit,
     clickValue,
+    weaponCode,
+    courseCode,
+    courseSlotsJson,
     createdAt,
   ];
   @override
@@ -633,6 +669,27 @@ class $SessionsTable extends Sessions
         clickValue.isAcceptableOrUnknown(data['click_value']!, _clickValueMeta),
       );
     }
+    if (data.containsKey('weapon_code')) {
+      context.handle(
+        _weaponCodeMeta,
+        weaponCode.isAcceptableOrUnknown(data['weapon_code']!, _weaponCodeMeta),
+      );
+    }
+    if (data.containsKey('course_code')) {
+      context.handle(
+        _courseCodeMeta,
+        courseCode.isAcceptableOrUnknown(data['course_code']!, _courseCodeMeta),
+      );
+    }
+    if (data.containsKey('course_slots_json')) {
+      context.handle(
+        _courseSlotsJsonMeta,
+        courseSlotsJson.isAcceptableOrUnknown(
+          data['course_slots_json']!,
+          _courseSlotsJsonMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -696,6 +753,18 @@ class $SessionsTable extends Sessions
         DriftSqlType.double,
         data['${effectivePrefix}click_value'],
       ),
+      weaponCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}weapon_code'],
+      ),
+      courseCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}course_code'],
+      ),
+      courseSlotsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}course_slots_json'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -722,6 +791,9 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
   final String? weatherNote;
   final String? clickUnit;
   final double? clickValue;
+  final String? weaponCode;
+  final String? courseCode;
+  final String? courseSlotsJson;
   final DateTime createdAt;
   const SessionRow({
     required this.id,
@@ -736,6 +808,9 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
     this.weatherNote,
     this.clickUnit,
     this.clickValue,
+    this.weaponCode,
+    this.courseCode,
+    this.courseSlotsJson,
     required this.createdAt,
   });
   @override
@@ -758,6 +833,15 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
     }
     if (!nullToAbsent || clickValue != null) {
       map['click_value'] = Variable<double>(clickValue);
+    }
+    if (!nullToAbsent || weaponCode != null) {
+      map['weapon_code'] = Variable<String>(weaponCode);
+    }
+    if (!nullToAbsent || courseCode != null) {
+      map['course_code'] = Variable<String>(courseCode);
+    }
+    if (!nullToAbsent || courseSlotsJson != null) {
+      map['course_slots_json'] = Variable<String>(courseSlotsJson);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
@@ -783,6 +867,15 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
       clickValue: clickValue == null && nullToAbsent
           ? const Value.absent()
           : Value(clickValue),
+      weaponCode: weaponCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(weaponCode),
+      courseCode: courseCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(courseCode),
+      courseSlotsJson: courseSlotsJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(courseSlotsJson),
       createdAt: Value(createdAt),
     );
   }
@@ -805,6 +898,9 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
       weatherNote: serializer.fromJson<String?>(json['weatherNote']),
       clickUnit: serializer.fromJson<String?>(json['clickUnit']),
       clickValue: serializer.fromJson<double?>(json['clickValue']),
+      weaponCode: serializer.fromJson<String?>(json['weaponCode']),
+      courseCode: serializer.fromJson<String?>(json['courseCode']),
+      courseSlotsJson: serializer.fromJson<String?>(json['courseSlotsJson']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -824,6 +920,9 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
       'weatherNote': serializer.toJson<String?>(weatherNote),
       'clickUnit': serializer.toJson<String?>(clickUnit),
       'clickValue': serializer.toJson<double?>(clickValue),
+      'weaponCode': serializer.toJson<String?>(weaponCode),
+      'courseCode': serializer.toJson<String?>(courseCode),
+      'courseSlotsJson': serializer.toJson<String?>(courseSlotsJson),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -841,6 +940,9 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
     Value<String?> weatherNote = const Value.absent(),
     Value<String?> clickUnit = const Value.absent(),
     Value<double?> clickValue = const Value.absent(),
+    Value<String?> weaponCode = const Value.absent(),
+    Value<String?> courseCode = const Value.absent(),
+    Value<String?> courseSlotsJson = const Value.absent(),
     DateTime? createdAt,
   }) => SessionRow(
     id: id ?? this.id,
@@ -855,6 +957,11 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
     weatherNote: weatherNote.present ? weatherNote.value : this.weatherNote,
     clickUnit: clickUnit.present ? clickUnit.value : this.clickUnit,
     clickValue: clickValue.present ? clickValue.value : this.clickValue,
+    weaponCode: weaponCode.present ? weaponCode.value : this.weaponCode,
+    courseCode: courseCode.present ? courseCode.value : this.courseCode,
+    courseSlotsJson: courseSlotsJson.present
+        ? courseSlotsJson.value
+        : this.courseSlotsJson,
     createdAt: createdAt ?? this.createdAt,
   );
   SessionRow copyWithCompanion(SessionsCompanion data) {
@@ -885,6 +992,15 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
       clickValue: data.clickValue.present
           ? data.clickValue.value
           : this.clickValue,
+      weaponCode: data.weaponCode.present
+          ? data.weaponCode.value
+          : this.weaponCode,
+      courseCode: data.courseCode.present
+          ? data.courseCode.value
+          : this.courseCode,
+      courseSlotsJson: data.courseSlotsJson.present
+          ? data.courseSlotsJson.value
+          : this.courseSlotsJson,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -904,6 +1020,9 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
           ..write('weatherNote: $weatherNote, ')
           ..write('clickUnit: $clickUnit, ')
           ..write('clickValue: $clickValue, ')
+          ..write('weaponCode: $weaponCode, ')
+          ..write('courseCode: $courseCode, ')
+          ..write('courseSlotsJson: $courseSlotsJson, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -923,6 +1042,9 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
     weatherNote,
     clickUnit,
     clickValue,
+    weaponCode,
+    courseCode,
+    courseSlotsJson,
     createdAt,
   );
   @override
@@ -941,6 +1063,9 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
           other.weatherNote == this.weatherNote &&
           other.clickUnit == this.clickUnit &&
           other.clickValue == this.clickValue &&
+          other.weaponCode == this.weaponCode &&
+          other.courseCode == this.courseCode &&
+          other.courseSlotsJson == this.courseSlotsJson &&
           other.createdAt == this.createdAt);
 }
 
@@ -957,6 +1082,9 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
   final Value<String?> weatherNote;
   final Value<String?> clickUnit;
   final Value<double?> clickValue;
+  final Value<String?> weaponCode;
+  final Value<String?> courseCode;
+  final Value<String?> courseSlotsJson;
   final Value<DateTime> createdAt;
   const SessionsCompanion({
     this.id = const Value.absent(),
@@ -971,6 +1099,9 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
     this.weatherNote = const Value.absent(),
     this.clickUnit = const Value.absent(),
     this.clickValue = const Value.absent(),
+    this.weaponCode = const Value.absent(),
+    this.courseCode = const Value.absent(),
+    this.courseSlotsJson = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
   SessionsCompanion.insert({
@@ -986,6 +1117,9 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
     this.weatherNote = const Value.absent(),
     this.clickUnit = const Value.absent(),
     this.clickValue = const Value.absent(),
+    this.weaponCode = const Value.absent(),
+    this.courseCode = const Value.absent(),
+    this.courseSlotsJson = const Value.absent(),
     this.createdAt = const Value.absent(),
   }) : name = Value(name),
        distanceM = Value(distanceM),
@@ -1008,6 +1142,9 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
     Expression<String>? weatherNote,
     Expression<String>? clickUnit,
     Expression<double>? clickValue,
+    Expression<String>? weaponCode,
+    Expression<String>? courseCode,
+    Expression<String>? courseSlotsJson,
     Expression<DateTime>? createdAt,
   }) {
     return RawValuesInsertable({
@@ -1023,6 +1160,9 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
       if (weatherNote != null) 'weather_note': weatherNote,
       if (clickUnit != null) 'click_unit': clickUnit,
       if (clickValue != null) 'click_value': clickValue,
+      if (weaponCode != null) 'weapon_code': weaponCode,
+      if (courseCode != null) 'course_code': courseCode,
+      if (courseSlotsJson != null) 'course_slots_json': courseSlotsJson,
       if (createdAt != null) 'created_at': createdAt,
     });
   }
@@ -1040,6 +1180,9 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
     Value<String?>? weatherNote,
     Value<String?>? clickUnit,
     Value<double?>? clickValue,
+    Value<String?>? weaponCode,
+    Value<String?>? courseCode,
+    Value<String?>? courseSlotsJson,
     Value<DateTime>? createdAt,
   }) {
     return SessionsCompanion(
@@ -1055,6 +1198,9 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
       weatherNote: weatherNote ?? this.weatherNote,
       clickUnit: clickUnit ?? this.clickUnit,
       clickValue: clickValue ?? this.clickValue,
+      weaponCode: weaponCode ?? this.weaponCode,
+      courseCode: courseCode ?? this.courseCode,
+      courseSlotsJson: courseSlotsJson ?? this.courseSlotsJson,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -1098,6 +1244,15 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
     if (clickValue.present) {
       map['click_value'] = Variable<double>(clickValue.value);
     }
+    if (weaponCode.present) {
+      map['weapon_code'] = Variable<String>(weaponCode.value);
+    }
+    if (courseCode.present) {
+      map['course_code'] = Variable<String>(courseCode.value);
+    }
+    if (courseSlotsJson.present) {
+      map['course_slots_json'] = Variable<String>(courseSlotsJson.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -1119,6 +1274,9 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
           ..write('weatherNote: $weatherNote, ')
           ..write('clickUnit: $clickUnit, ')
           ..write('clickValue: $clickValue, ')
+          ..write('weaponCode: $weaponCode, ')
+          ..write('courseCode: $courseCode, ')
+          ..write('courseSlotsJson: $courseSlotsJson, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -1202,6 +1360,65 @@ class $RoundsTable extends Rounds with TableInfo<$RoundsTable, RoundRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
     defaultValue: const Constant('DRAFT'),
+  );
+  static const VerificationMeta _seriesNumberMeta = const VerificationMeta(
+    'seriesNumber',
+  );
+  @override
+  late final GeneratedColumn<int> seriesNumber = GeneratedColumn<int>(
+    'series_number',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _targetSheetNumberMeta = const VerificationMeta(
+    'targetSheetNumber',
+  );
+  @override
+  late final GeneratedColumn<int> targetSheetNumber = GeneratedColumn<int>(
+    'target_sheet_number',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _targetSlotIndexMeta = const VerificationMeta(
+    'targetSlotIndex',
+  );
+  @override
+  late final GeneratedColumn<int> targetSlotIndex = GeneratedColumn<int>(
+    'target_slot_index',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _targetSlotNameMeta = const VerificationMeta(
+    'targetSlotName',
+  );
+  @override
+  late final GeneratedColumn<String> targetSlotName = GeneratedColumn<String>(
+    'target_slot_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _scoringModeMeta = const VerificationMeta(
+    'scoringMode',
+  );
+  @override
+  late final GeneratedColumn<String> scoringMode = GeneratedColumn<String>(
+    'scoring_mode',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('RING_5_10'),
   );
   static const VerificationMeta _baselineImagePathMeta = const VerificationMeta(
     'baselineImagePath',
@@ -1341,6 +1558,11 @@ class $RoundsTable extends Rounds with TableInfo<$RoundsTable, RoundRow> {
     roundNumber,
     declaredShots,
     status,
+    seriesNumber,
+    targetSheetNumber,
+    targetSlotIndex,
+    targetSlotName,
+    scoringMode,
     baselineImagePath,
     afterImagePath,
     rectifiedImagePath,
@@ -1409,6 +1631,51 @@ class $RoundsTable extends Rounds with TableInfo<$RoundsTable, RoundRow> {
       context.handle(
         _statusMeta,
         status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    }
+    if (data.containsKey('series_number')) {
+      context.handle(
+        _seriesNumberMeta,
+        seriesNumber.isAcceptableOrUnknown(
+          data['series_number']!,
+          _seriesNumberMeta,
+        ),
+      );
+    }
+    if (data.containsKey('target_sheet_number')) {
+      context.handle(
+        _targetSheetNumberMeta,
+        targetSheetNumber.isAcceptableOrUnknown(
+          data['target_sheet_number']!,
+          _targetSheetNumberMeta,
+        ),
+      );
+    }
+    if (data.containsKey('target_slot_index')) {
+      context.handle(
+        _targetSlotIndexMeta,
+        targetSlotIndex.isAcceptableOrUnknown(
+          data['target_slot_index']!,
+          _targetSlotIndexMeta,
+        ),
+      );
+    }
+    if (data.containsKey('target_slot_name')) {
+      context.handle(
+        _targetSlotNameMeta,
+        targetSlotName.isAcceptableOrUnknown(
+          data['target_slot_name']!,
+          _targetSlotNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('scoring_mode')) {
+      context.handle(
+        _scoringModeMeta,
+        scoringMode.isAcceptableOrUnknown(
+          data['scoring_mode']!,
+          _scoringModeMeta,
+        ),
       );
     }
     if (data.containsKey('baseline_image_path')) {
@@ -1534,6 +1801,26 @@ class $RoundsTable extends Rounds with TableInfo<$RoundsTable, RoundRow> {
         DriftSqlType.string,
         data['${effectivePrefix}status'],
       )!,
+      seriesNumber: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}series_number'],
+      )!,
+      targetSheetNumber: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}target_sheet_number'],
+      )!,
+      targetSlotIndex: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}target_slot_index'],
+      )!,
+      targetSlotName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}target_slot_name'],
+      ),
+      scoringMode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}scoring_mode'],
+      )!,
       baselineImagePath: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}baseline_image_path'],
@@ -1598,6 +1885,11 @@ class RoundRow extends DataClass implements Insertable<RoundRow> {
   final int roundNumber;
   final int declaredShots;
   final String status;
+  final int seriesNumber;
+  final int targetSheetNumber;
+  final int targetSlotIndex;
+  final String? targetSlotName;
+  final String scoringMode;
   final String? baselineImagePath;
   final String? afterImagePath;
   final String? rectifiedImagePath;
@@ -1617,6 +1909,11 @@ class RoundRow extends DataClass implements Insertable<RoundRow> {
     required this.roundNumber,
     required this.declaredShots,
     required this.status,
+    required this.seriesNumber,
+    required this.targetSheetNumber,
+    required this.targetSlotIndex,
+    this.targetSlotName,
+    required this.scoringMode,
     this.baselineImagePath,
     this.afterImagePath,
     this.rectifiedImagePath,
@@ -1641,6 +1938,13 @@ class RoundRow extends DataClass implements Insertable<RoundRow> {
     map['round_number'] = Variable<int>(roundNumber);
     map['declared_shots'] = Variable<int>(declaredShots);
     map['status'] = Variable<String>(status);
+    map['series_number'] = Variable<int>(seriesNumber);
+    map['target_sheet_number'] = Variable<int>(targetSheetNumber);
+    map['target_slot_index'] = Variable<int>(targetSlotIndex);
+    if (!nullToAbsent || targetSlotName != null) {
+      map['target_slot_name'] = Variable<String>(targetSlotName);
+    }
+    map['scoring_mode'] = Variable<String>(scoringMode);
     if (!nullToAbsent || baselineImagePath != null) {
       map['baseline_image_path'] = Variable<String>(baselineImagePath);
     }
@@ -1688,6 +1992,13 @@ class RoundRow extends DataClass implements Insertable<RoundRow> {
       roundNumber: Value(roundNumber),
       declaredShots: Value(declaredShots),
       status: Value(status),
+      seriesNumber: Value(seriesNumber),
+      targetSheetNumber: Value(targetSheetNumber),
+      targetSlotIndex: Value(targetSlotIndex),
+      targetSlotName: targetSlotName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(targetSlotName),
+      scoringMode: Value(scoringMode),
       baselineImagePath: baselineImagePath == null && nullToAbsent
           ? const Value.absent()
           : Value(baselineImagePath),
@@ -1737,6 +2048,11 @@ class RoundRow extends DataClass implements Insertable<RoundRow> {
       roundNumber: serializer.fromJson<int>(json['roundNumber']),
       declaredShots: serializer.fromJson<int>(json['declaredShots']),
       status: serializer.fromJson<String>(json['status']),
+      seriesNumber: serializer.fromJson<int>(json['seriesNumber']),
+      targetSheetNumber: serializer.fromJson<int>(json['targetSheetNumber']),
+      targetSlotIndex: serializer.fromJson<int>(json['targetSlotIndex']),
+      targetSlotName: serializer.fromJson<String?>(json['targetSlotName']),
+      scoringMode: serializer.fromJson<String>(json['scoringMode']),
       baselineImagePath: serializer.fromJson<String?>(
         json['baselineImagePath'],
       ),
@@ -1765,6 +2081,11 @@ class RoundRow extends DataClass implements Insertable<RoundRow> {
       'roundNumber': serializer.toJson<int>(roundNumber),
       'declaredShots': serializer.toJson<int>(declaredShots),
       'status': serializer.toJson<String>(status),
+      'seriesNumber': serializer.toJson<int>(seriesNumber),
+      'targetSheetNumber': serializer.toJson<int>(targetSheetNumber),
+      'targetSlotIndex': serializer.toJson<int>(targetSlotIndex),
+      'targetSlotName': serializer.toJson<String?>(targetSlotName),
+      'scoringMode': serializer.toJson<String>(scoringMode),
       'baselineImagePath': serializer.toJson<String?>(baselineImagePath),
       'afterImagePath': serializer.toJson<String?>(afterImagePath),
       'rectifiedImagePath': serializer.toJson<String?>(rectifiedImagePath),
@@ -1787,6 +2108,11 @@ class RoundRow extends DataClass implements Insertable<RoundRow> {
     int? roundNumber,
     int? declaredShots,
     String? status,
+    int? seriesNumber,
+    int? targetSheetNumber,
+    int? targetSlotIndex,
+    Value<String?> targetSlotName = const Value.absent(),
+    String? scoringMode,
     Value<String?> baselineImagePath = const Value.absent(),
     Value<String?> afterImagePath = const Value.absent(),
     Value<String?> rectifiedImagePath = const Value.absent(),
@@ -1806,6 +2132,13 @@ class RoundRow extends DataClass implements Insertable<RoundRow> {
     roundNumber: roundNumber ?? this.roundNumber,
     declaredShots: declaredShots ?? this.declaredShots,
     status: status ?? this.status,
+    seriesNumber: seriesNumber ?? this.seriesNumber,
+    targetSheetNumber: targetSheetNumber ?? this.targetSheetNumber,
+    targetSlotIndex: targetSlotIndex ?? this.targetSlotIndex,
+    targetSlotName: targetSlotName.present
+        ? targetSlotName.value
+        : this.targetSlotName,
+    scoringMode: scoringMode ?? this.scoringMode,
     baselineImagePath: baselineImagePath.present
         ? baselineImagePath.value
         : this.baselineImagePath,
@@ -1841,6 +2174,21 @@ class RoundRow extends DataClass implements Insertable<RoundRow> {
           ? data.declaredShots.value
           : this.declaredShots,
       status: data.status.present ? data.status.value : this.status,
+      seriesNumber: data.seriesNumber.present
+          ? data.seriesNumber.value
+          : this.seriesNumber,
+      targetSheetNumber: data.targetSheetNumber.present
+          ? data.targetSheetNumber.value
+          : this.targetSheetNumber,
+      targetSlotIndex: data.targetSlotIndex.present
+          ? data.targetSlotIndex.value
+          : this.targetSlotIndex,
+      targetSlotName: data.targetSlotName.present
+          ? data.targetSlotName.value
+          : this.targetSlotName,
+      scoringMode: data.scoringMode.present
+          ? data.scoringMode.value
+          : this.scoringMode,
       baselineImagePath: data.baselineImagePath.present
           ? data.baselineImagePath.value
           : this.baselineImagePath,
@@ -1881,6 +2229,11 @@ class RoundRow extends DataClass implements Insertable<RoundRow> {
           ..write('roundNumber: $roundNumber, ')
           ..write('declaredShots: $declaredShots, ')
           ..write('status: $status, ')
+          ..write('seriesNumber: $seriesNumber, ')
+          ..write('targetSheetNumber: $targetSheetNumber, ')
+          ..write('targetSlotIndex: $targetSlotIndex, ')
+          ..write('targetSlotName: $targetSlotName, ')
+          ..write('scoringMode: $scoringMode, ')
           ..write('baselineImagePath: $baselineImagePath, ')
           ..write('afterImagePath: $afterImagePath, ')
           ..write('rectifiedImagePath: $rectifiedImagePath, ')
@@ -1898,13 +2251,18 @@ class RoundRow extends DataClass implements Insertable<RoundRow> {
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     sessionId,
     shooterId,
     roundNumber,
     declaredShots,
     status,
+    seriesNumber,
+    targetSheetNumber,
+    targetSlotIndex,
+    targetSlotName,
+    scoringMode,
     baselineImagePath,
     afterImagePath,
     rectifiedImagePath,
@@ -1917,7 +2275,7 @@ class RoundRow extends DataClass implements Insertable<RoundRow> {
     extremeSpreadMm,
     createdAt,
     verifiedAt,
-  );
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1928,6 +2286,11 @@ class RoundRow extends DataClass implements Insertable<RoundRow> {
           other.roundNumber == this.roundNumber &&
           other.declaredShots == this.declaredShots &&
           other.status == this.status &&
+          other.seriesNumber == this.seriesNumber &&
+          other.targetSheetNumber == this.targetSheetNumber &&
+          other.targetSlotIndex == this.targetSlotIndex &&
+          other.targetSlotName == this.targetSlotName &&
+          other.scoringMode == this.scoringMode &&
           other.baselineImagePath == this.baselineImagePath &&
           other.afterImagePath == this.afterImagePath &&
           other.rectifiedImagePath == this.rectifiedImagePath &&
@@ -1949,6 +2312,11 @@ class RoundsCompanion extends UpdateCompanion<RoundRow> {
   final Value<int> roundNumber;
   final Value<int> declaredShots;
   final Value<String> status;
+  final Value<int> seriesNumber;
+  final Value<int> targetSheetNumber;
+  final Value<int> targetSlotIndex;
+  final Value<String?> targetSlotName;
+  final Value<String> scoringMode;
   final Value<String?> baselineImagePath;
   final Value<String?> afterImagePath;
   final Value<String?> rectifiedImagePath;
@@ -1968,6 +2336,11 @@ class RoundsCompanion extends UpdateCompanion<RoundRow> {
     this.roundNumber = const Value.absent(),
     this.declaredShots = const Value.absent(),
     this.status = const Value.absent(),
+    this.seriesNumber = const Value.absent(),
+    this.targetSheetNumber = const Value.absent(),
+    this.targetSlotIndex = const Value.absent(),
+    this.targetSlotName = const Value.absent(),
+    this.scoringMode = const Value.absent(),
     this.baselineImagePath = const Value.absent(),
     this.afterImagePath = const Value.absent(),
     this.rectifiedImagePath = const Value.absent(),
@@ -1988,6 +2361,11 @@ class RoundsCompanion extends UpdateCompanion<RoundRow> {
     required int roundNumber,
     required int declaredShots,
     this.status = const Value.absent(),
+    this.seriesNumber = const Value.absent(),
+    this.targetSheetNumber = const Value.absent(),
+    this.targetSlotIndex = const Value.absent(),
+    this.targetSlotName = const Value.absent(),
+    this.scoringMode = const Value.absent(),
     this.baselineImagePath = const Value.absent(),
     this.afterImagePath = const Value.absent(),
     this.rectifiedImagePath = const Value.absent(),
@@ -2010,6 +2388,11 @@ class RoundsCompanion extends UpdateCompanion<RoundRow> {
     Expression<int>? roundNumber,
     Expression<int>? declaredShots,
     Expression<String>? status,
+    Expression<int>? seriesNumber,
+    Expression<int>? targetSheetNumber,
+    Expression<int>? targetSlotIndex,
+    Expression<String>? targetSlotName,
+    Expression<String>? scoringMode,
     Expression<String>? baselineImagePath,
     Expression<String>? afterImagePath,
     Expression<String>? rectifiedImagePath,
@@ -2030,6 +2413,11 @@ class RoundsCompanion extends UpdateCompanion<RoundRow> {
       if (roundNumber != null) 'round_number': roundNumber,
       if (declaredShots != null) 'declared_shots': declaredShots,
       if (status != null) 'status': status,
+      if (seriesNumber != null) 'series_number': seriesNumber,
+      if (targetSheetNumber != null) 'target_sheet_number': targetSheetNumber,
+      if (targetSlotIndex != null) 'target_slot_index': targetSlotIndex,
+      if (targetSlotName != null) 'target_slot_name': targetSlotName,
+      if (scoringMode != null) 'scoring_mode': scoringMode,
       if (baselineImagePath != null) 'baseline_image_path': baselineImagePath,
       if (afterImagePath != null) 'after_image_path': afterImagePath,
       if (rectifiedImagePath != null)
@@ -2053,6 +2441,11 @@ class RoundsCompanion extends UpdateCompanion<RoundRow> {
     Value<int>? roundNumber,
     Value<int>? declaredShots,
     Value<String>? status,
+    Value<int>? seriesNumber,
+    Value<int>? targetSheetNumber,
+    Value<int>? targetSlotIndex,
+    Value<String?>? targetSlotName,
+    Value<String>? scoringMode,
     Value<String?>? baselineImagePath,
     Value<String?>? afterImagePath,
     Value<String?>? rectifiedImagePath,
@@ -2073,6 +2466,11 @@ class RoundsCompanion extends UpdateCompanion<RoundRow> {
       roundNumber: roundNumber ?? this.roundNumber,
       declaredShots: declaredShots ?? this.declaredShots,
       status: status ?? this.status,
+      seriesNumber: seriesNumber ?? this.seriesNumber,
+      targetSheetNumber: targetSheetNumber ?? this.targetSheetNumber,
+      targetSlotIndex: targetSlotIndex ?? this.targetSlotIndex,
+      targetSlotName: targetSlotName ?? this.targetSlotName,
+      scoringMode: scoringMode ?? this.scoringMode,
       baselineImagePath: baselineImagePath ?? this.baselineImagePath,
       afterImagePath: afterImagePath ?? this.afterImagePath,
       rectifiedImagePath: rectifiedImagePath ?? this.rectifiedImagePath,
@@ -2108,6 +2506,21 @@ class RoundsCompanion extends UpdateCompanion<RoundRow> {
     }
     if (status.present) {
       map['status'] = Variable<String>(status.value);
+    }
+    if (seriesNumber.present) {
+      map['series_number'] = Variable<int>(seriesNumber.value);
+    }
+    if (targetSheetNumber.present) {
+      map['target_sheet_number'] = Variable<int>(targetSheetNumber.value);
+    }
+    if (targetSlotIndex.present) {
+      map['target_slot_index'] = Variable<int>(targetSlotIndex.value);
+    }
+    if (targetSlotName.present) {
+      map['target_slot_name'] = Variable<String>(targetSlotName.value);
+    }
+    if (scoringMode.present) {
+      map['scoring_mode'] = Variable<String>(scoringMode.value);
     }
     if (baselineImagePath.present) {
       map['baseline_image_path'] = Variable<String>(baselineImagePath.value);
@@ -2157,6 +2570,11 @@ class RoundsCompanion extends UpdateCompanion<RoundRow> {
           ..write('roundNumber: $roundNumber, ')
           ..write('declaredShots: $declaredShots, ')
           ..write('status: $status, ')
+          ..write('seriesNumber: $seriesNumber, ')
+          ..write('targetSheetNumber: $targetSheetNumber, ')
+          ..write('targetSlotIndex: $targetSlotIndex, ')
+          ..write('targetSlotName: $targetSlotName, ')
+          ..write('scoringMode: $scoringMode, ')
           ..write('baselineImagePath: $baselineImagePath, ')
           ..write('afterImagePath: $afterImagePath, ')
           ..write('rectifiedImagePath: $rectifiedImagePath, ')
@@ -3423,6 +3841,9 @@ typedef $$SessionsTableCreateCompanionBuilder = SessionsCompanion Function({
   Value<String?> weatherNote,
   Value<String?> clickUnit,
   Value<double?> clickValue,
+  Value<String?> weaponCode,
+  Value<String?> courseCode,
+  Value<String?> courseSlotsJson,
   Value<DateTime> createdAt,
 });
 typedef $$SessionsTableUpdateCompanionBuilder = SessionsCompanion Function({
@@ -3438,6 +3859,9 @@ typedef $$SessionsTableUpdateCompanionBuilder = SessionsCompanion Function({
   Value<String?> weatherNote,
   Value<String?> clickUnit,
   Value<double?> clickValue,
+  Value<String?> weaponCode,
+  Value<String?> courseCode,
+  Value<String?> courseSlotsJson,
   Value<DateTime> createdAt,
 });
 
@@ -3531,6 +3955,21 @@ class $$SessionsTableFilterComposer
 
   ColumnFilters<double> get clickValue => $composableBuilder(
     column: $table.clickValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get weaponCode => $composableBuilder(
+    column: $table.weaponCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get courseCode => $composableBuilder(
+    column: $table.courseCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get courseSlotsJson => $composableBuilder(
+    column: $table.courseSlotsJson,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3634,6 +4073,21 @@ class $$SessionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get weaponCode => $composableBuilder(
+    column: $table.weaponCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get courseCode => $composableBuilder(
+    column: $table.courseCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get courseSlotsJson => $composableBuilder(
+    column: $table.courseSlotsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -3696,6 +4150,21 @@ class $$SessionsTableAnnotationComposer
 
   GeneratedColumn<double> get clickValue => $composableBuilder(
     column: $table.clickValue,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get weaponCode => $composableBuilder(
+    column: $table.weaponCode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get courseCode => $composableBuilder(
+    column: $table.courseCode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get courseSlotsJson => $composableBuilder(
+    column: $table.courseSlotsJson,
     builder: (column) => column,
   );
 
@@ -3768,6 +4237,9 @@ class $$SessionsTableTableManager
                 Value<String?> weatherNote = const Value.absent(),
                 Value<String?> clickUnit = const Value.absent(),
                 Value<double?> clickValue = const Value.absent(),
+                Value<String?> weaponCode = const Value.absent(),
+                Value<String?> courseCode = const Value.absent(),
+                Value<String?> courseSlotsJson = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => SessionsCompanion(
                 id: id,
@@ -3782,6 +4254,9 @@ class $$SessionsTableTableManager
                 weatherNote: weatherNote,
                 clickUnit: clickUnit,
                 clickValue: clickValue,
+                weaponCode: weaponCode,
+                courseCode: courseCode,
+                courseSlotsJson: courseSlotsJson,
                 createdAt: createdAt,
               ),
           createCompanionCallback:
@@ -3798,6 +4273,9 @@ class $$SessionsTableTableManager
                 Value<String?> weatherNote = const Value.absent(),
                 Value<String?> clickUnit = const Value.absent(),
                 Value<double?> clickValue = const Value.absent(),
+                Value<String?> weaponCode = const Value.absent(),
+                Value<String?> courseCode = const Value.absent(),
+                Value<String?> courseSlotsJson = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => SessionsCompanion.insert(
                 id: id,
@@ -3812,6 +4290,9 @@ class $$SessionsTableTableManager
                 weatherNote: weatherNote,
                 clickUnit: clickUnit,
                 clickValue: clickValue,
+                weaponCode: weaponCode,
+                courseCode: courseCode,
+                courseSlotsJson: courseSlotsJson,
                 createdAt: createdAt,
               ),
           withReferenceMapper: (p0) => p0
@@ -3874,6 +4355,11 @@ typedef $$RoundsTableCreateCompanionBuilder = RoundsCompanion Function({
   required int roundNumber,
   required int declaredShots,
   Value<String> status,
+  Value<int> seriesNumber,
+  Value<int> targetSheetNumber,
+  Value<int> targetSlotIndex,
+  Value<String?> targetSlotName,
+  Value<String> scoringMode,
   Value<String?> baselineImagePath,
   Value<String?> afterImagePath,
   Value<String?> rectifiedImagePath,
@@ -3894,6 +4380,11 @@ typedef $$RoundsTableUpdateCompanionBuilder = RoundsCompanion Function({
   Value<int> roundNumber,
   Value<int> declaredShots,
   Value<String> status,
+  Value<int> seriesNumber,
+  Value<int> targetSheetNumber,
+  Value<int> targetSlotIndex,
+  Value<String?> targetSlotName,
+  Value<String> scoringMode,
   Value<String?> baselineImagePath,
   Value<String?> afterImagePath,
   Value<String?> rectifiedImagePath,
@@ -3992,6 +4483,31 @@ class $$RoundsTableFilterComposer
 
   ColumnFilters<String> get status => $composableBuilder(
     column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get seriesNumber => $composableBuilder(
+    column: $table.seriesNumber,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get targetSheetNumber => $composableBuilder(
+    column: $table.targetSheetNumber,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get targetSlotIndex => $composableBuilder(
+    column: $table.targetSlotIndex,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get targetSlotName => $composableBuilder(
+    column: $table.targetSlotName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get scoringMode => $composableBuilder(
+    column: $table.scoringMode,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4156,6 +4672,31 @@ class $$RoundsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get seriesNumber => $composableBuilder(
+    column: $table.seriesNumber,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get targetSheetNumber => $composableBuilder(
+    column: $table.targetSheetNumber,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get targetSlotIndex => $composableBuilder(
+    column: $table.targetSlotIndex,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get targetSlotName => $composableBuilder(
+    column: $table.targetSlotName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get scoringMode => $composableBuilder(
+    column: $table.scoringMode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get baselineImagePath => $composableBuilder(
     column: $table.baselineImagePath,
     builder: (column) => ColumnOrderings(column),
@@ -4287,6 +4828,31 @@ class $$RoundsTableAnnotationComposer
 
   GeneratedColumn<String> get status =>
       $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<int> get seriesNumber => $composableBuilder(
+    column: $table.seriesNumber,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get targetSheetNumber => $composableBuilder(
+    column: $table.targetSheetNumber,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get targetSlotIndex => $composableBuilder(
+    column: $table.targetSlotIndex,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get targetSlotName => $composableBuilder(
+    column: $table.targetSlotName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get scoringMode => $composableBuilder(
+    column: $table.scoringMode,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<String> get baselineImagePath => $composableBuilder(
     column: $table.baselineImagePath,
@@ -4450,6 +5016,11 @@ class $$RoundsTableTableManager
                 Value<int> roundNumber = const Value.absent(),
                 Value<int> declaredShots = const Value.absent(),
                 Value<String> status = const Value.absent(),
+                Value<int> seriesNumber = const Value.absent(),
+                Value<int> targetSheetNumber = const Value.absent(),
+                Value<int> targetSlotIndex = const Value.absent(),
+                Value<String?> targetSlotName = const Value.absent(),
+                Value<String> scoringMode = const Value.absent(),
                 Value<String?> baselineImagePath = const Value.absent(),
                 Value<String?> afterImagePath = const Value.absent(),
                 Value<String?> rectifiedImagePath = const Value.absent(),
@@ -4469,6 +5040,11 @@ class $$RoundsTableTableManager
                 roundNumber: roundNumber,
                 declaredShots: declaredShots,
                 status: status,
+                seriesNumber: seriesNumber,
+                targetSheetNumber: targetSheetNumber,
+                targetSlotIndex: targetSlotIndex,
+                targetSlotName: targetSlotName,
+                scoringMode: scoringMode,
                 baselineImagePath: baselineImagePath,
                 afterImagePath: afterImagePath,
                 rectifiedImagePath: rectifiedImagePath,
@@ -4490,6 +5066,11 @@ class $$RoundsTableTableManager
                 required int roundNumber,
                 required int declaredShots,
                 Value<String> status = const Value.absent(),
+                Value<int> seriesNumber = const Value.absent(),
+                Value<int> targetSheetNumber = const Value.absent(),
+                Value<int> targetSlotIndex = const Value.absent(),
+                Value<String?> targetSlotName = const Value.absent(),
+                Value<String> scoringMode = const Value.absent(),
                 Value<String?> baselineImagePath = const Value.absent(),
                 Value<String?> afterImagePath = const Value.absent(),
                 Value<String?> rectifiedImagePath = const Value.absent(),
@@ -4509,6 +5090,11 @@ class $$RoundsTableTableManager
                 roundNumber: roundNumber,
                 declaredShots: declaredShots,
                 status: status,
+                seriesNumber: seriesNumber,
+                targetSheetNumber: targetSheetNumber,
+                targetSlotIndex: targetSlotIndex,
+                targetSlotName: targetSlotName,
+                scoringMode: scoringMode,
                 baselineImagePath: baselineImagePath,
                 afterImagePath: afterImagePath,
                 rectifiedImagePath: rectifiedImagePath,

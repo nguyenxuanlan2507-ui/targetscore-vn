@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "id": "bia_cham_reference",
+  "type": "POLYGON",
+  "name": "Bia tính điểm chạm (Mẫu tham khảo - cần hiệu chuẩn số đo thực)",
+  "description": "Mẫu cấu trúc JSON cho các bia tính điểm chạm Trúng/Trượt (Bia 5, 6, 7, 7b, 8, 8c, 10, 16, 76). Toạ độ đa giác dưới đây là khung hình người giả định, hãy hiệu chuẩn theo số đo thật của từng loại bia.",
+  "requires_calibration": true,
+  "calibration_note": "Mẫu tham khảo bia tính chạm - cần hiệu chuẩn số đo thực",
+  "width_mm": 500.0,
+  "height_mm": 700.0,
+  "origin_offset_mm": { "x": 0.0, "y": 0.0 },
+  "aruco": {
+    "enabled": false,
+    "dictionary": "DICT_4X4_50",
+    "marker_ids": [0, 1, 2, 3],
+    "marker_size_mm": 40.0,
+    "margin_mm": 15.0
+  },
+  "zones": [
+    {
+      "label": "Trúng",
+      "score": 1,
+      "polygon_mm": [
+        [-80.0, 280.0],
+        [80.0, 280.0],
+        [100.0, 180.0],
+        [200.0, 140.0],
+        [200.0, -300.0],
+        [-200.0, -300.0],
+        [-200.0, 140.0],
+        [-100.0, 180.0]
+      ]
+    }
+  ]
+}

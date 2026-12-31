@@ -16,6 +16,8 @@ class DefaultTemplateRepository implements TemplateRepository {
   }) : _db = database;
 
   static const List<String> defaultBuiltInAssets = [
+    'assets/templates/bia_so_4_reference.json',
+    'assets/templates/bia_cham_reference.json',
     'assets/templates/concentric_default.json',
     'assets/templates/polygon_reference.json',
   ];

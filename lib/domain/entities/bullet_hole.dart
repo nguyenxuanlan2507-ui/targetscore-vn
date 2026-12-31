@@ -31,6 +31,7 @@ class BulletHole {
   double get yMm => center.y;
 
   bool get isSuspectedOverlap => flags.contains(HoleFlag.suspectedOverlap);
+  bool get isNearPreviousHole => flags.contains(HoleFlag.nearPreviousHole);
 
   BulletHole copyWith({
     Point2D? center,

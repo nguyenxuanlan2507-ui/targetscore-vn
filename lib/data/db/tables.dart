@@ -1,6 +1,5 @@
 import 'package:drift/drift.dart';
 
-
 @DataClassName('ShooterRow')
 class Shooters extends Table {
   IntColumn get id => integer().autoIncrement()();
@@ -24,6 +23,10 @@ class Sessions extends Table {
   TextColumn get weatherNote => text().nullable()();
   TextColumn get clickUnit => text().nullable()();
   RealColumn get clickValue => real().nullable()();
+  // Schema v2: loại súng, bài bắn và danh sách bia của buổi bắn.
+  TextColumn get weaponCode => text().nullable()();
+  TextColumn get courseCode => text().nullable()();
+  TextColumn get courseSlotsJson => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
@@ -37,8 +40,15 @@ class Rounds extends Table {
       .references(Shooters, #id, onDelete: KeyAction.setNull)();
   IntColumn get roundNumber => integer()();
   IntColumn get declaredShots => integer()();
-  TextColumn get status =>
-      text().withDefault(const Constant('DRAFT'))();
+  TextColumn get status => text().withDefault(const Constant('DRAFT'))();
+  // Schema v2: theo dõi 10 loạt / 1 tấm bia giấy & nhiều bia trong 1 loạt.
+  IntColumn get seriesNumber => integer().withDefault(const Constant(1))();
+  IntColumn get targetSheetNumber => integer().withDefault(const Constant(1))();
+  IntColumn get targetSlotIndex => integer().withDefault(const Constant(0))();
+  TextColumn get targetSlotName => text().nullable()();
+  TextColumn get scoringMode =>
+      text().withDefault(const Constant('RING_5_10'))();
+
   TextColumn get baselineImagePath => text().nullable()();
   TextColumn get afterImagePath => text().nullable()();
   TextColumn get rectifiedImagePath => text().nullable()();

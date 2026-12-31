@@ -4,6 +4,7 @@ import '../../core/error/app_failure.dart';
 import '../../core/geometry/point2d.dart';
 import '../../domain/entities/bullet_hole.dart';
 import '../../domain/entities/enums.dart';
+import '../../domain/entities/military_catalog.dart';
 import '../../domain/entities/session_models.dart';
 import '../../domain/repositories/repositories.dart';
 import '../db/app_database.dart';
@@ -37,12 +38,18 @@ class DriftRoundRepository implements RoundRepository {
         roundNumber: r.roundNumber,
         declaredShots: r.declaredShots,
         status: RoundStatus.fromDbValue(r.status),
+        seriesNumber: r.seriesNumber,
+        targetSheetNumber: r.targetSheetNumber,
+        targetSlotIndex: r.targetSlotIndex,
+        targetSlotName: r.targetSlotName,
+        scoringMode: TargetScoringMode.fromDbValue(r.scoringMode),
         baselineImagePath: r.baselineImagePath,
         afterImagePath: r.afterImagePath,
         rectifiedImagePath: r.rectifiedImagePath,
         markedImagePath: r.markedImagePath,
         cornersJson: r.cornersJson,
-        holes: (holes.toList()..sort((a, b) => a.orderIndex.compareTo(b.orderIndex)))
+        holes: (holes.toList()
+              ..sort((a, b) => a.orderIndex.compareTo(b.orderIndex)))
             .map(_mapHole)
             .toList(),
         totalScore: r.totalScore,
@@ -82,6 +89,12 @@ class DriftRoundRepository implements RoundRepository {
     required int sessionId,
     required int declaredShots,
     int? shooterId,
+    int seriesNumber = 1,
+    int targetSheetNumber = 1,
+    int targetSlotIndex = 0,
+    String? targetSlotName,
+    TargetScoringMode scoringMode = TargetScoringMode.ring5To10,
+    String? baselineImagePath,
   }) {
     if (declaredShots <= 0) {
       throw const StorageFailure('Số viên khai báo phải lớn hơn 0.');
@@ -99,9 +112,77 @@ class DriftRoundRepository implements RoundRepository {
               shooterId: Value(shooterId),
               roundNumber: next,
               declaredShots: declaredShots,
+              seriesNumber: Value(seriesNumber),
+              targetSheetNumber: Value(targetSheetNumber),
+              targetSlotIndex: Value(targetSlotIndex),
+              targetSlotName: Value(targetSlotName),
+              scoringMode: Value(scoringMode.dbValue),
+              baselineImagePath: Value(baselineImagePath),
             ),
           );
     });
+  }
+
+  @override
+  Future<List<PreviousHole>> loadPreviousHoles({
+    required int sessionId,
+    required int targetSheetNumber,
+    required int targetSlotIndex,
+    required int beforeSeriesNumber,
+  }) async {
+    if (beforeSeriesNumber <= 1) return const [];
+    final prevRounds = await (_db.select(_db.rounds)
+          ..where(
+            (t) =>
+                t.sessionId.equals(sessionId) &
+                t.targetSheetNumber.equals(targetSheetNumber) &
+                t.targetSlotIndex.equals(targetSlotIndex) &
+                t.seriesNumber.isSmallerThanValue(beforeSeriesNumber) &
+                t.status.equals(RoundStatus.verified.dbValue),
+          )
+          ..orderBy([(t) => OrderingTerm.asc(t.seriesNumber)]))
+        .get();
+
+    final result = <PreviousHole>[];
+    for (final r in prevRounds) {
+      final holes = await (_db.select(_db.holes)
+            ..where((t) => t.roundId.equals(r.id))
+            ..orderBy([(t) => OrderingTerm.asc(t.orderIndex)]))
+          .get();
+      for (final h in holes) {
+        result.add(
+          PreviousHole(
+            id: 'prev_${r.id}_${h.holeKey}',
+            seriesNumber: r.seriesNumber,
+            xMm: h.xMm,
+            yMm: h.yMm,
+            source: HoleSource.fromDbValue(h.source),
+          ),
+        );
+      }
+    }
+    return result;
+  }
+
+  @override
+  Future<ShotRound?> findLatestForSlot({
+    required int sessionId,
+    required int targetSlotIndex,
+  }) async {
+    final row = await (_db.select(_db.rounds)
+          ..where(
+            (t) =>
+                t.sessionId.equals(sessionId) &
+                t.targetSlotIndex.equals(targetSlotIndex),
+          )
+          ..orderBy([
+            (t) => OrderingTerm.desc(t.targetSheetNumber),
+            (t) => OrderingTerm.desc(t.seriesNumber),
+            (t) => OrderingTerm.desc(t.id),
+          ])
+          ..limit(1))
+        .getSingleOrNull();
+    return row == null ? null : _load(row);
   }
 
   @override

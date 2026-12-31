@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import '../../core/geometry/point2d.dart';
 import '../../domain/detection/detection_models.dart';
 import '../../domain/entities/bullet_hole.dart';
+import '../../domain/entities/military_catalog.dart';
 import '../../domain/entities/target_template.dart';
 import '../../domain/scoring/round_analyzer.dart';
 import 'pipeline_options.dart';
@@ -57,6 +58,7 @@ class VisionRequest {
     required this.declaredShots,
     this.baselineCorners,
     this.afterCorners,
+    this.previousHoles = const [],
     this.detector = const DetectorConfig(),
     this.options = const PipelineOptions(),
   });
@@ -73,6 +75,10 @@ class VisionRequest {
   /// (chưa thu nhỏ). Null = tự động nhận diện.
   final List<Point2D>? baselineCorners;
   final List<Point2D>? afterCorners;
+
+  /// Lỗ đạn CŨ từ các loạt trước trên CÙNG tấm bia (dùng để chống nhận nhầm
+  /// mép rách lỗ cũ thành lỗ mới khi bắn liên tục 10 loạt/bia).
+  final List<PreviousHole> previousHoles;
   final DetectorConfig detector;
   final PipelineOptions options;
 }

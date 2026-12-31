@@ -158,17 +158,18 @@ class _SessionCard extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 4,
                 children: [
+                  if (session.weapon != null)
+                    _ChipInfo(
+                      icon: Icons.gps_fixed,
+                      text: session.weapon!.displayName,
+                    ),
+                  _ChipInfo(
+                    icon: Icons.track_changes,
+                    text: '${session.courseSlots.length} bia • ${session.shotsPerRound} viên/bia',
+                  ),
                   _ChipInfo(
                     icon: Icons.straighten,
                     text: '${session.distanceM.toStringAsFixed(0)} m',
-                  ),
-                  _ChipInfo(
-                    icon: Icons.blur_circular,
-                    text: session.caliberName,
-                  ),
-                  _ChipInfo(
-                    icon: Icons.filter_5,
-                    text: '${session.shotsPerRound} viên/lượt',
                   ),
                 ],
               ),

@@ -50,7 +50,11 @@ enum HoleSource {
 /// Cờ cảnh báo gắn với lỗ đạn.
 enum HoleFlag {
   /// Nghi vấn chồng lỗ / rách gộp: diện tích lớn bất thường.
-  suspectedOverlap('SUSPECTED_OVERLAP');
+  suspectedOverlap('SUSPECTED_OVERLAP'),
+
+  /// Ứng viên nằm sát vị trí lỗ đạn CŨ từ loạt trước — cần soi zoom kiểm tra
+  /// xem là rách cũ hay đạn bắn trúng đè vào lỗ cũ.
+  nearPreviousHole('NEAR_PREVIOUS_HOLE');
 
   const HoleFlag(this.dbValue);
 

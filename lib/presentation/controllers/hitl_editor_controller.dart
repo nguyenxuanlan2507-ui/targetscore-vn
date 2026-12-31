@@ -140,7 +140,9 @@ class HitlEditorController {
             center: clamped,
             source: HoleSource.manual,
             confidence: 1.0,
-            flags: {...h.flags}..remove(HoleFlag.suspectedOverlap),
+            flags: {...h.flags}
+              ..remove(HoleFlag.suspectedOverlap)
+              ..remove(HoleFlag.nearPreviousHole),
           )
         else
           h,

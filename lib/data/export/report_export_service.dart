@@ -53,17 +53,22 @@ class ReportExportService {
     final rows = <List<dynamic>>[
       [
         'Buổi bắn',
+        'Loại súng',
+        'Bài bắn',
         'Cự ly (m)',
         'Cỡ đạn',
         'Luật chấm',
         'Thời tiết',
-        'Lượt #',
+        'Tấm bia #',
+        'Loạt #/10',
+        'Mục tiêu',
+        'Chế độ',
         'Xạ thủ',
         'Đơn vị',
         'Trạng thái',
         'Số viên khai báo',
-        'Số lỗ xác nhận',
-        'Tổng điểm',
+        'Số lỗ mới',
+        'Kết quả / Điểm',
         'Điểm tối đa',
         'Vòng 10',
         'Tâm X',
@@ -74,7 +79,7 @@ class ReportExportService {
         'Độ chụm ES (cm)',
         'Độ chụm (MOA)',
         'Độ chụm (MIL)',
-        'Điểm từng viên',
+        'Chi tiết từng viên',
       ],
     ];
 
@@ -85,22 +90,34 @@ class ReportExportService {
           ? 'Chưa chọn'
           : '${item.shooter!.code} - ${item.shooter!.fullName}';
       final shotScores = a.shots
-          .map((s) => s.isInnerTen ? '${s.score}X' : '${s.score}')
+          .map((s) {
+            if (item.round.isHitMissMode) {
+              return s.isMiss ? 'Trượt' : 'Trúng';
+            }
+            return s.isInnerTen ? '${s.score}X' : '${s.score}';
+          })
           .join(' | ');
 
       rows.add([
         session.name,
+        session.weapon?.displayName ?? '',
+        session.courseCode ?? '',
         session.distanceM.toStringAsFixed(0),
         '${session.caliberName} (${session.caliberMm} mm)',
         session.rule.labelVi,
         session.weatherNote ?? '',
-        item.round.roundNumber,
+        item.round.targetSheetNumber,
+        item.round.seriesNumber,
+        item.round.targetSlotName ?? 'Bia chính',
+        item.round.scoringMode.labelVi,
         shooterName,
         item.shooter?.unit ?? '',
         item.round.isVerified ? 'Đã chốt (VERIFIED)' : 'Nháp (DRAFT)',
         item.round.declaredShots,
         a.shots.length,
-        a.totalScore,
+        item.round.isHitMissMode
+            ? 'Trúng ${a.shots.where((s) => !s.isMiss).length}/${item.round.declaredShots}'
+            : a.totalScore,
         a.maxPossibleScore,
         a.tenCount,
         a.innerTenCount,
