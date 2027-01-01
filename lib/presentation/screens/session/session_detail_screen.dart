@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/export/report_export_service.dart';
+import '../../../data/export/word_export_service.dart';
 import '../../../data/storage/image_storage_service.dart';
 import '../../../data/templates/target_template_json.dart';
 import '../../../domain/ballistics/sight_adjustment.dart';
@@ -13,6 +14,7 @@ import '../../../domain/entities/military_catalog.dart';
 import '../../../domain/entities/session_models.dart';
 import '../../../domain/entities/target_template.dart';
 import '../../providers/providers.dart';
+import '../../theme/app_theme.dart';
 import '../../utils/vi_formatters.dart';
 
 /// Trạng thái hiện tại của một bia (slot) trên tấm giấy hiện hành (chu kỳ 10 loạt).
@@ -40,11 +42,10 @@ class _SlotProgress {
 }
 
 /// Chi tiết buổi bắn:
-///  * Điều phối danh sách bia của bài bắn (1, 3 hoặc 5 bia), mỗi bia theo dõi
-///    tiến độ 10 loạt trên cùng 1 tấm giấy & cảnh báo thay bia khi đủ 10/10 loạt.
-///  * Tự động nối tiếp ảnh `after.jpg` của Loạt k-1 làm ảnh TRƯỚC cho Loạt k
-///    để triệt tiêu lỗ cũ & lưu riêng >= 10 tấm hình cho 10 loạt bắn.
-///  * Xem lại ảnh trước/sau/đánh dấu & xuất báo cáo CSV / PDF.
+///  * Điều phối danh sách bia của bài bắn, theo dõi chu kỳ 10 loạt / tấm bia.
+///  * Tự động nối tiếp ảnh `after.jpg` của Loạt k-1 làm ảnh TRƯỚC cho Loạt k.
+///  * Xuất trực tiếp **file Word (`.docx`)** đúng mẫu theo loại súng/bài bắn
+///    (gồm Họ và tên, Cấp bậc, Đơn vị + kết quả từng bia), kèm PDF và CSV.
 class SessionDetailScreen extends ConsumerStatefulWidget {
   const SessionDetailScreen({super.key, required this.sessionId});
 
@@ -141,7 +142,6 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
     final s = _session;
     if (s == null) return;
 
-    // Nếu đang có bản nháp dở cho chính bia đó và không đổi bia mới -> mở lại.
     if (!forceNewSheet && prog.activeDraftRound != null) {
       final d = prog.activeDraftRound!;
       if (d.rectifiedImagePath != null) {
@@ -156,7 +156,6 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
     final nextSheet = isNewSheet ? prog.currentSheet + 1 : prog.currentSheet;
     final nextSeries = isNewSheet ? 1 : prog.nextSeriesNumber;
 
-    // Tự động nối tiếp ảnh `after.jpg` của Loạt k-1 làm ảnh TRƯỚC cho Loạt k!
     final rollingBaselinePath = (!isNewSheet && nextSeries > 1)
         ? prog.latestVerifiedRound?.afterImagePath
         : null;
@@ -246,12 +245,67 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
     return out;
   }
 
+  Future<void> _showWindowsExportDoneDialog(File file, String label) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            const Icon(Icons.check_circle, color: AppTheme.olivePrimary),
+            const SizedBox(width: 8),
+            Expanded(child: Text('Đã xuất $label thành công')),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'File đã được lưu tại máy tính:',
+              style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
+            ),
+            const SizedBox(height: 8),
+            SelectableText(
+              file.path,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.heritageGold,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Đóng'),
+          ),
+          OutlinedButton.icon(
+            onPressed: () async {
+              await Process.start('explorer.exe', ['/select,', file.path]);
+            },
+            icon: const Icon(Icons.folder_open, size: 18),
+            label: const Text('Mở thư mục'),
+          ),
+          FilledButton.icon(
+            onPressed: () async {
+              await Process.start('cmd', ['/c', 'start', '', file.path]);
+            },
+            icon: const Icon(Icons.open_in_new, size: 18),
+            label: const Text('Mở file ngay'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _export(String format) async {
     final s = _session;
     if (s == null) return;
     final rounds = ref.read(sessionRoundsProvider(s.id)).value ?? const [];
     final shooters = ref.read(shootersProvider).value ?? const [];
-    if (rounds.isEmpty) {
+    if (rounds.isEmpty && format != 'word') {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Chưa có lượt bắn nào để xuất báo cáo.')),
       );
@@ -260,15 +314,39 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
 
     setState(() => _exporting = true);
     try {
-      final exportSvc = ref.read(reportExportProvider);
       final data = await _buildExportable(rounds, shooters);
-      final File file = format == 'csv'
-          ? await exportSvc.exportCsvFile(session: s, rounds: data)
-          : await exportSvc.exportPdfFile(session: s, rounds: data);
-      await exportSvc.shareFile(
-        file,
-        subject: 'Báo cáo TargetScore VN — ${s.name}',
-      );
+      if (format == 'word') {
+        final wordSvc = ref.read(wordExportProvider);
+        final spec = WordTemplateSpec.forSession(s);
+        final file = await wordSvc.exportDocxFile(session: s, rounds: data);
+        if (Platform.isWindows) {
+          await _showWindowsExportDoneDialog(
+            file,
+            'file Word (${spec.displayName})',
+          );
+        } else {
+          await wordSvc.shareDocx(
+            file,
+            subject: 'Danh sách điểm (${spec.displayName}) — ${s.name}',
+          );
+        }
+      } else {
+        final exportSvc = ref.read(reportExportProvider);
+        final File file = format == 'csv'
+            ? await exportSvc.exportCsvFile(session: s, rounds: data)
+            : await exportSvc.exportPdfFile(session: s, rounds: data);
+        if (Platform.isWindows) {
+          await _showWindowsExportDoneDialog(
+            file,
+            format == 'csv' ? 'bảng điểm CSV' : 'báo cáo PDF',
+          );
+        } else {
+          await exportSvc.shareFile(
+            file,
+            subject: 'Báo cáo TargetScore VN — ${s.name}',
+          );
+        }
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -318,7 +396,8 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
         ('Ảnh đánh dấu (Đỏ/Vàng)', r.markedImagePath!),
       if (r.rectifiedImagePath != null)
         ('Ảnh đã nắn phẳng', r.rectifiedImagePath!),
-      if (r.afterImagePath != null) ('Ảnh SAU loạt ${r.seriesNumber}', r.afterImagePath!),
+      if (r.afterImagePath != null)
+        ('Ảnh SAU loạt ${r.seriesNumber}', r.afterImagePath!),
       if (r.baselineImagePath != null)
         ('Ảnh TRƯỚC (Nền)', r.baselineImagePath!),
     ];
@@ -377,6 +456,15 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
     );
   }
 
+  String _formatShooterOption(Shooter sh) {
+    final parts = <String>[
+      if (sh.rank != null && sh.rank!.trim().isNotEmpty) sh.rank!.trim(),
+      sh.fullName,
+      if (sh.unit != null && sh.unit!.trim().isNotEmpty) '(${sh.unit!.trim()})',
+    ];
+    return parts.join(' ');
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) {
@@ -394,10 +482,19 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
     final shooters = ref.watch(shootersProvider).value ?? const [];
     final shooterMap = {for (final sh in shooters) sh.id: sh};
     final slots = s.courseSlots;
+    final wordSpec = WordTemplateSpec.forSession(s);
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(s.name),
+        title: Row(
+          children: [
+            const TrungDoanLogo(size: 26, showGoldRing: false),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(s.name, overflow: TextOverflow.ellipsis),
+            ),
+          ],
+        ),
         actions: [
           if (_exporting)
             const Padding(
@@ -412,11 +509,22 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
             PopupMenuButton<String>(
               tooltip: 'Xuất báo cáo / Khác',
               onSelected: (v) {
-                if (v == 'csv' || v == 'pdf') _export(v);
+                if (v == 'word' || v == 'csv' || v == 'pdf') _export(v);
                 if (v == 'delete') _deleteSession();
               },
-              itemBuilder: (_) => const [
+              itemBuilder: (_) => [
                 PopupMenuItem(
+                  value: 'word',
+                  child: ListTile(
+                    leading: const Icon(
+                      Icons.description,
+                      color: AppTheme.skyAccent,
+                    ),
+                    title: Text('Xuất Word (${wordSpec.displayName})'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+                const PopupMenuItem(
                   value: 'pdf',
                   child: ListTile(
                     leading: Icon(Icons.picture_as_pdf),
@@ -424,7 +532,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
-                PopupMenuItem(
+                const PopupMenuItem(
                   value: 'csv',
                   child: ListTile(
                     leading: Icon(Icons.table_chart),
@@ -432,8 +540,8 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
-                PopupMenuDivider(),
-                PopupMenuItem(
+                const PopupMenuDivider(),
+                const PopupMenuItem(
                   value: 'delete',
                   child: ListTile(
                     leading:
@@ -465,24 +573,34 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
                   .toList();
 
           return ListView(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 92),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 96),
             children: [
-              // Thông tin súng, bài bắn & chọn xạ thủ.
+              // Thông tin súng, bài bắn, nút xuất Word & chọn xạ thủ.
               Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(14),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
+                        spacing: 6,
+                        runSpacing: 6,
                         children: [
                           if (s.weapon != null)
                             Chip(
                               visualDensity: VisualDensity.compact,
-                              avatar: const Icon(Icons.gps_fixed, size: 16),
-                              label: Text(s.weapon!.displayName),
+                              avatar: const Icon(
+                                Icons.gps_fixed,
+                                size: 15,
+                                color: AppTheme.heritageGold,
+                              ),
+                              label: Text(
+                                s.weapon!.displayName,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.heritageGold,
+                                ),
+                              ),
                             ),
                           Chip(
                             visualDensity: VisualDensity.compact,
@@ -492,7 +610,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
                           ),
                           Chip(
                             visualDensity: VisualDensity.compact,
-                            label: Text('Đã lưu $savedPhotosCount ảnh loạt'),
+                            label: Text('Đã lưu $savedPhotosCount ảnh'),
                           ),
                         ],
                       ),
@@ -501,9 +619,43 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
                         'Cự ly ${s.distanceM.toStringAsFixed(0)} m • ${s.caliberName} • '
                         'Chu kỳ ${RangeRules.maxSeriesPerSheet} loạt/bia'
                         '${s.weatherNote != null ? ' • ${s.weatherNote}' : ''}',
-                        style: Theme.of(context).textTheme.bodySmall,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppTheme.textMuted,
+                        ),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
+
+                      // Thanh xuất báo cáo nổi bật — ưu tiên nút Xuất Word chuẩn đơn vị.
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          FilledButton.icon(
+                            key: const ValueKey('btn_export_word'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF2B6CB0),
+                              foregroundColor: Colors.white,
+                            ),
+                            onPressed:
+                                _exporting ? null : () => _export('word'),
+                            icon: const Icon(Icons.description, size: 18),
+                            label: Text('Xuất Word (${wordSpec.displayName})'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _exporting ? null : () => _export('pdf'),
+                            icon: const Icon(Icons.picture_as_pdf, size: 17),
+                            label: const Text('PDF'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _exporting ? null : () => _export('csv'),
+                            icon: const Icon(Icons.table_chart, size: 17),
+                            label: const Text('CSV'),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 12),
                       Row(
                         children: [
                           Expanded(
@@ -513,7 +665,6 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
                               decoration: const InputDecoration(
                                 labelText: 'Xạ thủ loạt tiếp theo',
                                 isDense: true,
-                                border: OutlineInputBorder(),
                               ),
                               items: [
                                 const DropdownMenuItem<int?>(
@@ -523,7 +674,10 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
                                 for (final sh in shooters)
                                   DropdownMenuItem<int?>(
                                     value: sh.id,
-                                    child: Text('${sh.fullName} (${sh.code})'),
+                                    child: Text(
+                                      _formatShooterOption(sh),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
                               ],
                               onChanged: (v) =>
@@ -532,7 +686,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
                           ),
                           const SizedBox(width: 8),
                           IconButton.outlined(
-                            tooltip: 'Quản lý xạ thủ',
+                            tooltip: 'Quản lý xạ thủ (Họ tên, Cấp bậc, Đơn vị)',
                             icon: const Icon(Icons.person_add),
                             onPressed: () => context.push('/shooters'),
                           ),
@@ -543,14 +697,34 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
                 ),
               ),
 
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
 
               // Bảng theo dõi từng bia trong chu kỳ 10 loạt.
-              Text(
-                'Mục tiêu trong bài bắn (Chu kỳ 10 loạt / tấm bia)',
-                style: Theme.of(context).textTheme.titleSmall,
+              Row(
+                children: [
+                  Container(
+                    width: 4,
+                    height: 16,
+                    decoration: BoxDecoration(
+                      color: AppTheme.heritageGold,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'MỤC TIÊU TRONG BÀI BẮN (10 LOẠT / TẤM BIA)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.7,
+                        color: AppTheme.heritageGold,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               for (final prog in slotProgresses)
                 _TargetSlotCard(
                   progress: prog,
@@ -558,7 +732,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
                   onReplaceSheet: () => _confirmReplaceSheet(prog),
                 ),
 
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
 
               // Lịch sử ảnh các loạt bắn (lọc theo bia).
               Wrap(
@@ -571,14 +745,21 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
                     'Lịch sử các loạt bắn (${rounds.length})',
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
-                  Text(
-                    'Đỏ: Mới • Vàng: Cũ',
-                    style: Theme.of(context).textTheme.bodySmall,
+                  const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.circle, size: 9, color: Color(0xFFFF4D4D)),
+                      SizedBox(width: 4),
+                      Text('Mới  ', style: TextStyle(fontSize: 12)),
+                      Icon(Icons.circle, size: 9, color: Color(0xFFFFD54F)),
+                      SizedBox(width: 4),
+                      Text('Cũ', style: TextStyle(fontSize: 12)),
+                    ],
                   ),
                 ],
               ),
               if (slots.length > 1) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -597,7 +778,8 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
                             label: Text(sl.displayName),
                             selected: _filterSlotIndex == sl.slotIndex,
                             onSelected: (_) => setState(
-                                () => _filterSlotIndex = sl.slotIndex),
+                              () => _filterSlotIndex = sl.slotIndex,
+                            ),
                           ),
                         ),
                     ],
@@ -612,6 +794,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
                     child: Text(
                       'Chưa có loạt bắn nào.\nChọn một bia ở trên hoặc bấm nút "Chụp loạt tiếp theo" bên dưới.',
                       textAlign: TextAlign.center,
+                      style: TextStyle(color: AppTheme.textMuted),
                     ),
                   ),
                 )
@@ -668,7 +851,8 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
                 ? _confirmReplaceSheet(nextProg)
                 : _startCaptureForSlot(nextProg),
             icon: Icon(
-                nextProg.needsNewSheet ? Icons.autorenew : Icons.camera_alt),
+              nextProg.needsNewSheet ? Icons.autorenew : Icons.camera_alt,
+            ),
             label: Text(label),
           );
         },
@@ -690,7 +874,6 @@ class _TargetSlotCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final slot = progress.slot;
     final full = progress.needsNewSheet;
     final hasRollingBase = !full &&
@@ -698,15 +881,15 @@ class _TargetSlotCard extends StatelessWidget {
         progress.latestVerifiedRound?.afterImagePath != null;
 
     return Card(
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: 10),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         side: full
-            ? const BorderSide(color: Colors.amber, width: 1.5)
-            : BorderSide.none,
+            ? const BorderSide(color: AppTheme.heritageGold, width: 1.6)
+            : const BorderSide(color: AppTheme.borderSubtle, width: 1),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(13),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -716,7 +899,7 @@ class _TargetSlotCard extends StatelessWidget {
                   child: Text(
                     '${slot.displayName}  •  Tấm #${progress.currentSheet}',
                     style: const TextStyle(
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w800,
                       fontSize: 15,
                     ),
                   ),
@@ -726,19 +909,29 @@ class _TargetSlotCard extends StatelessWidget {
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
                     color: slot.scoringMode == TargetScoringMode.ring5To10
-                        ? cs.primaryContainer
-                        : cs.tertiaryContainer,
+                        ? AppTheme.heritageGoldSoft
+                        : AppTheme.surfaceElevated,
                     borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: slot.scoringMode == TargetScoringMode.ring5To10
+                          ? AppTheme.heritageGold.withValues(alpha: 0.6)
+                          : AppTheme.borderSubtle,
+                    ),
                   ),
                   child: Text(
                     slot.scoringMode.labelVi,
-                    style: const TextStyle(fontSize: 11.5),
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: slot.scoringMode == TargetScoringMode.ring5To10
+                          ? AppTheme.heritageGold
+                          : AppTheme.textPrimary,
+                    ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            // Thanh 10 nấc loạt bắn trên cùng tấm bia giấy.
+            const SizedBox(height: 10),
             Row(
               children: [
                 for (var i = 1; i <= RangeRules.maxSeriesPerSheet; i++)
@@ -751,16 +944,16 @@ class _TargetSlotCard extends StatelessWidget {
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(4),
                         color: i <= progress.completedSeries
-                            ? Colors.greenAccent.shade400
+                            ? AppTheme.olivePrimary
                             : (i == progress.nextSeriesNumber && !full)
-                                ? cs.primary.withValues(alpha: 0.45)
-                                : cs.surfaceContainerHighest,
+                                ? AppTheme.heritageGold.withValues(alpha: 0.55)
+                                : AppTheme.surfaceDark,
                       ),
                     ),
                   ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 7),
             Text(
               full
                   ? '⚠ Đã bắn đủ 10/10 loạt — Cần thay tấm bia giấy mới!'
@@ -769,7 +962,7 @@ class _TargetSlotCard extends StatelessWidget {
                       'Ảnh đã lưu: ${progress.totalSavedSeriesCount}',
               style: TextStyle(
                 fontSize: 12,
-                color: full ? Colors.amber : cs.onSurfaceVariant,
+                color: full ? AppTheme.heritageGold : AppTheme.textMuted,
                 fontWeight: full ? FontWeight.bold : FontWeight.normal,
               ),
             ),
@@ -778,7 +971,10 @@ class _TargetSlotCard extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 3),
                 child: Text(
                   '✓ Tự động lấy ảnh Loạt ${progress.completedSeries} làm ảnh nền — Loạt ${progress.nextSeriesNumber} chỉ cần chụp 1 ảnh.',
-                  style: TextStyle(fontSize: 11.5, color: cs.primary),
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppTheme.olivePrimary,
+                  ),
                 ),
               ),
             const SizedBox(height: 10),
@@ -790,7 +986,8 @@ class _TargetSlotCard extends StatelessWidget {
                           onPressed: onReplaceSheet,
                           icon: const Icon(Icons.autorenew),
                           label: Text(
-                              'Thay bia mới (Tấm #${progress.currentSheet + 1})'),
+                            'Thay bia mới (Tấm #${progress.currentSheet + 1})',
+                          ),
                         )
                       : FilledButton.icon(
                           onPressed: onCapture,
@@ -842,28 +1039,37 @@ class _RoundHistoryTile extends StatelessWidget {
     final resultText = round.isHitMissMode
         ? 'Trúng $hits/${round.declaredShots} viên'
         : '${analysis.totalScore}/${analysis.maxPossibleScore} điểm';
+    final shooterLabel = shooter == null
+        ? ''
+        : [
+            if (shooter!.rank != null && shooter!.rank!.isNotEmpty)
+              shooter!.rank!,
+            shooter!.fullName,
+          ].join(' ');
 
     return Card(
-      margin: const EdgeInsets.only(bottom: 6),
+      margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
         leading: CircleAvatar(
           backgroundColor:
-              round.isVerified ? Colors.green.shade800 : Colors.orange.shade800,
+              round.isVerified ? AppTheme.oliveDeep : AppTheme.heritageGoldSoft,
+          foregroundColor:
+              round.isVerified ? AppTheme.olivePrimary : AppTheme.heritageGold,
           child: Text(
             'L${round.seriesNumber}',
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
           ),
         ),
         title: Text(
           '${round.targetSlotName ?? 'Bia chính'} (Tấm #${round.targetSheetNumber}) — $resultText',
-          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
         ),
         subtitle: Text(
           '${round.isVerified ? 'Đã chốt' : 'Nháp'} • '
           '${round.holes.length}/${round.declaredShots} lỗ mới'
-          '${shooter != null ? ' • ${shooter!.fullName}' : ''}'
+          '${shooterLabel.isNotEmpty ? ' • $shooterLabel' : ''}'
           '${analysis.mpiOffset != null ? ' • ${ViFormatters.describeImpactOffset(analysis.mpiOffset!)}' : ''}',
-          style: const TextStyle(fontSize: 12),
+          style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
         ),
         onTap: onTap,
         trailing: PopupMenuButton<String>(

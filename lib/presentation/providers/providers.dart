@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/db/app_database.dart';
 import '../../data/export/report_export_service.dart';
+import '../../data/export/word_export_service.dart';
 import '../../data/repositories/default_template_repository.dart';
 import '../../data/repositories/drift_round_repository.dart';
 import '../../data/repositories/drift_session_repository.dart';
@@ -50,6 +51,10 @@ final imageStorageProvider = Provider<ImageStorageService>(
 
 final reportExportProvider = Provider<ReportExportService>(
   (ref) => ReportExportService(),
+);
+
+final wordExportProvider = Provider<WordExportService>(
+  (ref) => WordExportService(),
 );
 
 final appSettingsStorageProvider = Provider<AppSettingsStorage>(

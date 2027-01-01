@@ -51,6 +51,15 @@ class $ShootersTable extends Shooters
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _rankMeta = const VerificationMeta('rank');
+  @override
+  late final GeneratedColumn<String> rank = GeneratedColumn<String>(
+    'rank',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _unitMeta = const VerificationMeta('unit');
   @override
   late final GeneratedColumn<String> unit = GeneratedColumn<String>(
@@ -73,7 +82,14 @@ class $ShootersTable extends Shooters
     defaultValue: currentDateAndTime,
   );
   @override
-  List<GeneratedColumn> get $columns => [id, code, fullName, unit, createdAt];
+  List<GeneratedColumn> get $columns => [
+    id,
+    code,
+    fullName,
+    rank,
+    unit,
+    createdAt,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -104,6 +120,12 @@ class $ShootersTable extends Shooters
       );
     } else if (isInserting) {
       context.missing(_fullNameMeta);
+    }
+    if (data.containsKey('rank')) {
+      context.handle(
+        _rankMeta,
+        rank.isAcceptableOrUnknown(data['rank']!, _rankMeta),
+      );
     }
     if (data.containsKey('unit')) {
       context.handle(
@@ -138,6 +160,10 @@ class $ShootersTable extends Shooters
         DriftSqlType.string,
         data['${effectivePrefix}full_name'],
       )!,
+      rank: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rank'],
+      ),
       unit: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}unit'],
@@ -159,12 +185,14 @@ class ShooterRow extends DataClass implements Insertable<ShooterRow> {
   final int id;
   final String code;
   final String fullName;
+  final String? rank;
   final String? unit;
   final DateTime createdAt;
   const ShooterRow({
     required this.id,
     required this.code,
     required this.fullName,
+    this.rank,
     this.unit,
     required this.createdAt,
   });
@@ -174,6 +202,9 @@ class ShooterRow extends DataClass implements Insertable<ShooterRow> {
     map['id'] = Variable<int>(id);
     map['code'] = Variable<String>(code);
     map['full_name'] = Variable<String>(fullName);
+    if (!nullToAbsent || rank != null) {
+      map['rank'] = Variable<String>(rank);
+    }
     if (!nullToAbsent || unit != null) {
       map['unit'] = Variable<String>(unit);
     }
@@ -186,6 +217,7 @@ class ShooterRow extends DataClass implements Insertable<ShooterRow> {
       id: Value(id),
       code: Value(code),
       fullName: Value(fullName),
+      rank: rank == null && nullToAbsent ? const Value.absent() : Value(rank),
       unit: unit == null && nullToAbsent ? const Value.absent() : Value(unit),
       createdAt: Value(createdAt),
     );
@@ -200,6 +232,7 @@ class ShooterRow extends DataClass implements Insertable<ShooterRow> {
       id: serializer.fromJson<int>(json['id']),
       code: serializer.fromJson<String>(json['code']),
       fullName: serializer.fromJson<String>(json['fullName']),
+      rank: serializer.fromJson<String?>(json['rank']),
       unit: serializer.fromJson<String?>(json['unit']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
@@ -211,6 +244,7 @@ class ShooterRow extends DataClass implements Insertable<ShooterRow> {
       'id': serializer.toJson<int>(id),
       'code': serializer.toJson<String>(code),
       'fullName': serializer.toJson<String>(fullName),
+      'rank': serializer.toJson<String?>(rank),
       'unit': serializer.toJson<String?>(unit),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
@@ -220,12 +254,14 @@ class ShooterRow extends DataClass implements Insertable<ShooterRow> {
     int? id,
     String? code,
     String? fullName,
+    Value<String?> rank = const Value.absent(),
     Value<String?> unit = const Value.absent(),
     DateTime? createdAt,
   }) => ShooterRow(
     id: id ?? this.id,
     code: code ?? this.code,
     fullName: fullName ?? this.fullName,
+    rank: rank.present ? rank.value : this.rank,
     unit: unit.present ? unit.value : this.unit,
     createdAt: createdAt ?? this.createdAt,
   );
@@ -234,6 +270,7 @@ class ShooterRow extends DataClass implements Insertable<ShooterRow> {
       id: data.id.present ? data.id.value : this.id,
       code: data.code.present ? data.code.value : this.code,
       fullName: data.fullName.present ? data.fullName.value : this.fullName,
+      rank: data.rank.present ? data.rank.value : this.rank,
       unit: data.unit.present ? data.unit.value : this.unit,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
@@ -245,6 +282,7 @@ class ShooterRow extends DataClass implements Insertable<ShooterRow> {
           ..write('id: $id, ')
           ..write('code: $code, ')
           ..write('fullName: $fullName, ')
+          ..write('rank: $rank, ')
           ..write('unit: $unit, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -252,7 +290,7 @@ class ShooterRow extends DataClass implements Insertable<ShooterRow> {
   }
 
   @override
-  int get hashCode => Object.hash(id, code, fullName, unit, createdAt);
+  int get hashCode => Object.hash(id, code, fullName, rank, unit, createdAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -260,6 +298,7 @@ class ShooterRow extends DataClass implements Insertable<ShooterRow> {
           other.id == this.id &&
           other.code == this.code &&
           other.fullName == this.fullName &&
+          other.rank == this.rank &&
           other.unit == this.unit &&
           other.createdAt == this.createdAt);
 }
@@ -268,12 +307,14 @@ class ShootersCompanion extends UpdateCompanion<ShooterRow> {
   final Value<int> id;
   final Value<String> code;
   final Value<String> fullName;
+  final Value<String?> rank;
   final Value<String?> unit;
   final Value<DateTime> createdAt;
   const ShootersCompanion({
     this.id = const Value.absent(),
     this.code = const Value.absent(),
     this.fullName = const Value.absent(),
+    this.rank = const Value.absent(),
     this.unit = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
@@ -281,6 +322,7 @@ class ShootersCompanion extends UpdateCompanion<ShooterRow> {
     this.id = const Value.absent(),
     required String code,
     required String fullName,
+    this.rank = const Value.absent(),
     this.unit = const Value.absent(),
     this.createdAt = const Value.absent(),
   }) : code = Value(code),
@@ -289,6 +331,7 @@ class ShootersCompanion extends UpdateCompanion<ShooterRow> {
     Expression<int>? id,
     Expression<String>? code,
     Expression<String>? fullName,
+    Expression<String>? rank,
     Expression<String>? unit,
     Expression<DateTime>? createdAt,
   }) {
@@ -296,6 +339,7 @@ class ShootersCompanion extends UpdateCompanion<ShooterRow> {
       if (id != null) 'id': id,
       if (code != null) 'code': code,
       if (fullName != null) 'full_name': fullName,
+      if (rank != null) 'rank': rank,
       if (unit != null) 'unit': unit,
       if (createdAt != null) 'created_at': createdAt,
     });
@@ -305,6 +349,7 @@ class ShootersCompanion extends UpdateCompanion<ShooterRow> {
     Value<int>? id,
     Value<String>? code,
     Value<String>? fullName,
+    Value<String?>? rank,
     Value<String?>? unit,
     Value<DateTime>? createdAt,
   }) {
@@ -312,6 +357,7 @@ class ShootersCompanion extends UpdateCompanion<ShooterRow> {
       id: id ?? this.id,
       code: code ?? this.code,
       fullName: fullName ?? this.fullName,
+      rank: rank ?? this.rank,
       unit: unit ?? this.unit,
       createdAt: createdAt ?? this.createdAt,
     );
@@ -329,6 +375,9 @@ class ShootersCompanion extends UpdateCompanion<ShooterRow> {
     if (fullName.present) {
       map['full_name'] = Variable<String>(fullName.value);
     }
+    if (rank.present) {
+      map['rank'] = Variable<String>(rank.value);
+    }
     if (unit.present) {
       map['unit'] = Variable<String>(unit.value);
     }
@@ -344,6 +393,7 @@ class ShootersCompanion extends UpdateCompanion<ShooterRow> {
           ..write('id: $id, ')
           ..write('code: $code, ')
           ..write('fullName: $fullName, ')
+          ..write('rank: $rank, ')
           ..write('unit: $unit, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -3541,6 +3591,7 @@ typedef $$ShootersTableCreateCompanionBuilder = ShootersCompanion Function({
   Value<int> id,
   required String code,
   required String fullName,
+  Value<String?> rank,
   Value<String?> unit,
   Value<DateTime> createdAt,
 });
@@ -3548,6 +3599,7 @@ typedef $$ShootersTableUpdateCompanionBuilder = ShootersCompanion Function({
   Value<int> id,
   Value<String> code,
   Value<String> fullName,
+  Value<String?> rank,
   Value<String?> unit,
   Value<DateTime> createdAt,
 });
@@ -3597,6 +3649,11 @@ class $$ShootersTableFilterComposer
 
   ColumnFilters<String> get fullName => $composableBuilder(
     column: $table.fullName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get rank => $composableBuilder(
+    column: $table.rank,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3660,6 +3717,11 @@ class $$ShootersTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get rank => $composableBuilder(
+    column: $table.rank,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get unit => $composableBuilder(
     column: $table.unit,
     builder: (column) => ColumnOrderings(column),
@@ -3688,6 +3750,9 @@ class $$ShootersTableAnnotationComposer
 
   GeneratedColumn<String> get fullName =>
       $composableBuilder(column: $table.fullName, builder: (column) => column);
+
+  GeneratedColumn<String> get rank =>
+      $composableBuilder(column: $table.rank, builder: (column) => column);
 
   GeneratedColumn<String> get unit =>
       $composableBuilder(column: $table.unit, builder: (column) => column);
@@ -3752,12 +3817,14 @@ class $$ShootersTableTableManager
                 Value<int> id = const Value.absent(),
                 Value<String> code = const Value.absent(),
                 Value<String> fullName = const Value.absent(),
+                Value<String?> rank = const Value.absent(),
                 Value<String?> unit = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => ShootersCompanion(
                 id: id,
                 code: code,
                 fullName: fullName,
+                rank: rank,
                 unit: unit,
                 createdAt: createdAt,
               ),
@@ -3766,12 +3833,14 @@ class $$ShootersTableTableManager
                 Value<int> id = const Value.absent(),
                 required String code,
                 required String fullName,
+                Value<String?> rank = const Value.absent(),
                 Value<String?> unit = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => ShootersCompanion.insert(
                 id: id,
                 code: code,
                 fullName: fullName,
+                rank: rank,
                 unit: unit,
                 createdAt: createdAt,
               ),

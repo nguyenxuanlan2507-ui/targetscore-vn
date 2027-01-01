@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../data/storage/app_settings.dart';
 import '../../../data/vision/pipeline_models.dart';
 import '../../providers/providers.dart';
+import '../../theme/app_theme.dart';
 
 /// Màn hình cài đặt: chọn bộ phát hiện (OpenCV CV vs Edge AI .tflite),
 /// ngưỡng kiểm tra chất lượng ảnh (Laplacian variance), sai số sát biên.
@@ -31,7 +32,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final settingsAsync = ref.watch(appSettingsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Cài đặt hệ thống')),
+      appBar: AppBar(
+        title: const Row(
+          children: [
+            TrungDoanLogo(size: 28, showGoldRing: false),
+            SizedBox(width: 10),
+            Text('Cài đặt hệ thống'),
+          ],
+        ),
+      ),
       body: settingsAsync.when(
         data: (s) {
           if (!_initialized) {

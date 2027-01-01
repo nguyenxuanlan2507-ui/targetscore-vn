@@ -14,6 +14,7 @@ class DriftShooterRepository implements ShooterRepository {
         id: r.id,
         code: r.code,
         fullName: r.fullName,
+        rank: r.rank,
         unit: r.unit,
       );
 
@@ -35,6 +36,7 @@ class DriftShooterRepository implements ShooterRepository {
   Future<int> add({
     required String code,
     required String fullName,
+    String? rank,
     String? unit,
   }) async {
     final trimmedCode = code.trim();
@@ -47,6 +49,7 @@ class DriftShooterRepository implements ShooterRepository {
             ShootersCompanion.insert(
               code: trimmedCode,
               fullName: trimmedName,
+              rank: Value(rank?.trim().isEmpty ?? true ? null : rank!.trim()),
               unit: Value(unit?.trim().isEmpty ?? true ? null : unit!.trim()),
             ),
           );
@@ -66,6 +69,7 @@ class DriftShooterRepository implements ShooterRepository {
       ShootersCompanion(
         code: Value(shooter.code),
         fullName: Value(shooter.fullName),
+        rank: Value(shooter.rank),
         unit: Value(shooter.unit),
       ),
     );

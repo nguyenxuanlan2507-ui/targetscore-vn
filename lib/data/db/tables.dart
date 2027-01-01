@@ -5,6 +5,7 @@ class Shooters extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get code => text().withLength(min: 1, max: 50).unique()();
   TextColumn get fullName => text().withLength(min: 1, max: 200)();
+  TextColumn get rank => text().nullable()();
   TextColumn get unit => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }

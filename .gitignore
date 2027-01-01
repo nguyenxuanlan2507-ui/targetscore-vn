@@ -50,3 +50,7 @@ app.*.map.json
 # Generated synthetic test images (regenerate via tools/generate_synthetic_targets.py)
 /tools/synthetic_out/
 
+# Local user staging artifacts (built .ipa & raw reference Word templates)
+/more-iteam/
+
+

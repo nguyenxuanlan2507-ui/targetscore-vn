@@ -8,11 +8,13 @@ import '../../../domain/entities/enums.dart';
 import '../../../domain/entities/military_catalog.dart';
 import '../../../domain/entities/target_template.dart';
 import '../../providers/providers.dart';
+import '../../theme/app_theme.dart';
 
-/// Màn hình tạo buổi bắn mới — thiết kế tối giản, chuyên dụng thao trường:
-///  1. Chọn loại súng (`STV-380`, `K54`, `TUL-1`).
-///  2. Chọn bài bắn tương ứng (Bài 0, 1, 2, 3 tuỳ biến cho STV-380/K54; Bài 1 cho TUL-1).
-///  3. Quy tắc mặc định: 3 viên/bia, 10 loạt/tấm bia, lỗ mới ĐỎ / lỗ cũ VÀNG.
+/// Màn hình tạo buổi bắn mới — chọn trực tiếp loại súng (`STV-380`, `K54`, `TRL`)
+/// và bài bắn tương ứng (khớp 1-1 với biểu mẫu Word xuất điểm của Trung đoàn 3):
+///  * STV-380: Bài 0 (Bia 4), Bài 1 (Bia 4, 7, 8), Bài 2 (5 bia chạm), Bài 3 (tuỳ biến).
+///  * K54: Bài 1 (Bia 4b, 4c, 4b, 4c) hoặc Bắn cơ bản Bia 4b & 4c.
+///  * TRL (Trung liên): Bài 1 (1 Bia 16 & 2 Bia 8).
 class CreateSessionScreen extends ConsumerStatefulWidget {
   const CreateSessionScreen({super.key});
 
@@ -98,8 +100,9 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
         ..._customSlots,
         CourseTargetSlot(
           slotIndex: _customSlots.length,
-          targetCode:
-              countSame == 0 ? opt.targetCode : '${opt.targetCode}_${countSame + 1}',
+          targetCode: countSame == 0
+              ? opt.targetCode
+              : '${opt.targetCode}_${countSame + 1}',
           displayName: '${opt.displayName}$suffix',
           scoringMode: opt.defaultMode,
           templateId: opt.defaultTemplateId,
@@ -149,7 +152,9 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     final slots = _activeSlots;
     if (slots.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Cần chọn ít nhất 1 mục tiêu cho bài bắn.')),
+        const SnackBar(
+          content: Text('Cần chọn ít nhất 1 mục tiêu cho bài bắn.'),
+        ),
       );
       return;
     }
@@ -212,28 +217,34 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   Widget build(BuildContext context) {
     final courses = MilitaryCourseCatalog.coursesFor(_weapon);
     final slots = _activeSlots;
-    final cs = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Tạo buổi bắn mới')),
+      appBar: AppBar(
+        title: const Row(
+          children: [
+            TrungDoanLogo(size: 28, showGoldRing: false),
+            SizedBox(width: 10),
+            Text('Tạo buổi bắn mới'),
+          ],
+        ),
+      ),
       body: Form(
         key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-          children: [
-            // 1. Chọn loại súng.
-            Text(
-              '1. Chọn loại súng',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+            // Bước 1: Chọn loại súng.
+            const _StepHeader(number: '01', title: 'CHỌN LOẠI SÚNG'),
+            const SizedBox(height: 10),
             Row(
               children: [
                 for (final w in WeaponType.values)
                   Expanded(
                     child: Padding(
                       padding: EdgeInsets.only(
-                        right: w == WeaponType.values.last ? 0 : 8,
+                        right: w == WeaponType.values.last ? 0 : 10,
                       ),
                       child: _WeaponCard(
                         key: ValueKey('weapon_${w.code}'),
@@ -246,17 +257,17 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
               ],
             ),
 
-            const SizedBox(height: 20),
+            const SizedBox(height: 22),
 
-            // 2. Chọn bài bắn tương ứng loại súng.
-            Text(
-              '2. Chọn bài bắn (${_weapon.displayName})',
-              style: Theme.of(context).textTheme.titleMedium,
+            // Bước 2: Chọn bài bắn tương ứng loại súng.
+            _StepHeader(
+              number: '02',
+              title: 'CHỌN BÀI BẮN (${_weapon.displayName})',
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             for (final c in courses)
               Padding(
-                padding: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.only(bottom: 10),
                 child: _CourseCard(
                   key: ValueKey('course_${c.code}'),
                   course: c,
@@ -267,24 +278,28 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
             // Bộ chọn bia linh hoạt khi chọn Bài 3.
             if (_course.isCustomizable) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
               Card(
-                color: cs.surfaceContainerHigh,
+                color: AppTheme.surfaceElevated,
                 child: Padding(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(14),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Cấu hình mục tiêu cho Bài 3 (${_customSlots.length} bia)',
-                        style: Theme.of(context).textTheme.titleSmall,
+                        'Tuỳ chỉnh mục tiêu Bài 3 (${_customSlots.length} bia)',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.heritageGold,
+                        ),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 4),
                       const Text(
-                        'Chạm nút chế độ để đổi giữa Tính điểm 5–10 và Tính chạm:',
-                        style: TextStyle(fontSize: 12),
+                        'Chạm nút chế độ để đổi giữa Tính điểm 5–10 và Tính điểm chạm:',
+                        style:
+                            TextStyle(fontSize: 12, color: AppTheme.textMuted),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 10),
                       for (var i = 0; i < _customSlots.length; i++)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 6),
@@ -292,9 +307,14 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                             children: [
                               CircleAvatar(
                                 radius: 13,
+                                backgroundColor: AppTheme.oliveDeep,
+                                foregroundColor: AppTheme.heritageGold,
                                 child: Text(
                                   '${i + 1}',
-                                  style: const TextStyle(fontSize: 12),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 8),
@@ -302,7 +322,8 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                                 child: Text(
                                   _customSlots[i].displayName,
                                   style: const TextStyle(
-                                      fontWeight: FontWeight.w600),
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
                               ActionChip(
@@ -321,21 +342,25 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                             ],
                           ),
                         ),
-                      const Divider(height: 16),
+                      const Divider(height: 18),
                       const Text(
                         'Thêm nhanh bia vào Bài 3:',
-                        style: TextStyle(fontSize: 12),
+                        style:
+                            TextStyle(fontSize: 12, color: AppTheme.textMuted),
                       ),
                       const SizedBox(height: 6),
                       Wrap(
                         spacing: 6,
                         runSpacing: 6,
                         children: [
-                          for (final opt in MilitaryCourseCatalog.customizableTargets)
+                          for (final opt
+                              in MilitaryCourseCatalog.customizableTargets)
                             ActionChip(
                               avatar: const Icon(Icons.add, size: 16),
-                              label: Text(opt.displayName,
-                                  style: const TextStyle(fontSize: 12)),
+                              label: Text(
+                                opt.displayName,
+                                style: const TextStyle(fontSize: 12),
+                              ),
                               onPressed: () => _addCustomTarget(opt),
                             ),
                         ],
@@ -344,67 +369,121 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                   ),
                 ),
               ),
+              const SizedBox(height: 12),
             ],
 
-            const SizedBox(height: 12),
-
-            // Tóm tắt danh sách bia & quy tắc thao trường.
+            // Tóm tắt quy tắc thao trường & mẫu Word xuất điểm.
             Container(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: cs.primaryContainer.withValues(alpha: 0.35),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: cs.primary.withValues(alpha: 0.4)),
+                gradient: LinearGradient(
+                  colors: [
+                    AppTheme.oliveDeep.withValues(alpha: 0.45),
+                    AppTheme.surfaceCard,
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: AppTheme.olivePrimary.withValues(alpha: 0.5),
+                ),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.verified_user, size: 18, color: cs.primary),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Quy tắc áp dụng (${slots.length} bia × ${RangeRules.shotsPerTarget} viên)',
-                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      const Icon(
+                        Icons.verified_user,
+                        size: 18,
+                        color: AppTheme.heritageGold,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Quy tắc áp dụng (${slots.length} bia × ${RangeRules.shotsPerTarget} viên)',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.textPrimary,
+                          ),
+                        ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
                   Wrap(
                     spacing: 6,
-                    runSpacing: 4,
+                    runSpacing: 6,
                     children: [
                       for (final s in slots)
-                        Chip(
-                          visualDensity: VisualDensity.compact,
-                          label: Text(
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: s.scoringMode == TargetScoringMode.ring5To10
+                                ? AppTheme.heritageGoldSoft
+                                : AppTheme.surfaceElevated,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: s.scoringMode == TargetScoringMode.ring5To10
+                                  ? AppTheme.heritageGold.withValues(alpha: 0.6)
+                                  : AppTheme.borderSubtle,
+                            ),
+                          ),
+                          child: Text(
                             '${s.displayName} (${s.scoringMode == TargetScoringMode.ring5To10 ? '5–10đ' : 'Chạm'})',
                             style: const TextStyle(fontSize: 11.5),
                           ),
                         ),
                     ],
                   ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.description,
+                        size: 15,
+                        color: AppTheme.skyAccent,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Mẫu Word xuất điểm tự động: ${_course.wordTemplateLabel}',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.skyAccent,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 6),
                   const Text(
                     '• Mỗi bia bắn 3 viên/loạt • Chu kỳ 10 loạt/tấm bia (lưu riêng ≥ 10 ảnh).\n'
-                    '• Tự động lấy ảnh loạt trước làm nền cho loạt sau để triệt tiêu lỗ cũ.\n'
-                    '• Hiển thị: Lỗ MỚI bôi ĐỎ — Lỗ CŨ bôi VÀNG (có chú thích).',
-                    style: TextStyle(fontSize: 12.5, height: 1.35),
+                    '• Lỗ đạn MỚI bôi ĐỎ — Lỗ đạn CŨ bôi VÀNG (tự động trừ nền liên tiếp).',
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.4,
+                      color: AppTheme.textMuted,
+                    ),
                   ),
                 ],
               ),
             ),
 
-            const SizedBox(height: 14),
+            const SizedBox(height: 18),
 
-            // Tên buổi bắn (tự sinh, cho phép sửa nhanh).
+            // Bước 3: Tên buổi bắn & tuỳ chọn nâng cao.
+            const _StepHeader(number: '03', title: 'THÔNG TIN BUỔI BẮN'),
+            const SizedBox(height: 10),
             TextFormField(
               key: const ValueKey('input_session_name'),
               controller: _nameCtrl,
               onChanged: (_) => _userEditedName = true,
               decoration: const InputDecoration(
                 labelText: 'Tên buổi bắn',
-                border: OutlineInputBorder(),
               ),
               validator: (v) =>
                   (v == null || v.trim().isEmpty) ? 'Nhập tên buổi bắn' : null,
@@ -412,12 +491,11 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
             const SizedBox(height: 8),
 
-            // Tuỳ chọn nâng cao (thu gọn để giữ UI đơn giản, gọn gàng).
             ExpansionTile(
               tilePadding: EdgeInsets.zero,
               title: const Text(
                 'Tuỳ chọn nâng cao (cự ly, thời tiết, thước ngắm)',
-                style: TextStyle(fontSize: 14),
+                style: TextStyle(fontSize: 13.5, color: AppTheme.textMuted),
               ),
               children: [
                 const SizedBox(height: 6),
@@ -428,7 +506,6 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                       const TextInputType.numberWithOptions(decimal: true),
                   decoration: const InputDecoration(
                     labelText: 'Cự ly bắn (m)',
-                    border: OutlineInputBorder(),
                   ),
                   validator: (v) {
                     final n = double.tryParse((v ?? '').replaceAll(',', '.'));
@@ -456,7 +533,6 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                   decoration: const InputDecoration(
                     labelText: 'Điều kiện thời tiết (tuỳ chọn)',
                     hintText: 'VD: Nắng nhẹ, gió ngang',
-                    border: OutlineInputBorder(),
                   ),
                 ),
                 SwitchListTile(
@@ -475,12 +551,13 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                             initialValue: _clickUnit,
                             decoration: const InputDecoration(
                               labelText: 'Đơn vị bước chỉnh',
-                              border: OutlineInputBorder(),
                             ),
                             items: [
                               for (final u in ClickUnit.values)
                                 DropdownMenuItem(
-                                    value: u, child: Text(u.labelVi)),
+                                  value: u,
+                                  child: Text(u.labelVi),
+                                ),
                             ],
                             onChanged: (u) {
                               if (u == null) return;
@@ -503,10 +580,10 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                           child: TextFormField(
                             controller: _clickValueCtrl,
                             keyboardType: const TextInputType.numberWithOptions(
-                                decimal: true),
+                              decimal: true,
+                            ),
                             decoration: const InputDecoration(
                               labelText: 'Giá trị',
-                              border: OutlineInputBorder(),
                             ),
                           ),
                         ),
@@ -516,11 +593,13 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
               ],
             ),
 
-            const SizedBox(height: 18),
+            const SizedBox(height: 20),
             FilledButton.icon(
               key: const ValueKey('btn_create_session'),
               style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 14),
+                backgroundColor: AppTheme.heritageGold,
+                foregroundColor: const Color(0xFF1F1600),
+                padding: const EdgeInsets.symmetric(vertical: 15),
               ),
               onPressed: _saving ? null : _submit,
               icon: _saving
@@ -529,12 +608,59 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.play_arrow),
-              label: const Text('Bắt đầu buổi bắn'),
+                  : const Icon(Icons.play_arrow_rounded),
+              label: const Text(
+                'Bắt đầu buổi bắn',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+              ),
             ),
           ],
         ),
+        ),
       ),
+    );
+  }
+}
+
+class _StepHeader extends StatelessWidget {
+  const _StepHeader({required this.number, required this.title});
+
+  final String number;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+          decoration: BoxDecoration(
+            color: AppTheme.heritageGoldSoft,
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(
+              color: AppTheme.heritageGold.withValues(alpha: 0.7),
+            ),
+          ),
+          child: Text(
+            number,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w900,
+              color: AppTheme.heritageGold,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.7,
+            color: AppTheme.textPrimary,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -551,48 +677,76 @@ class _WeaponCard extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
+  String get _shortRole {
+    switch (weapon) {
+      case WeaponType.stv380:
+        return 'Tiểu liên';
+      case WeaponType.k54:
+        return 'Súng ngắn';
+      case WeaponType.trl:
+        return 'Trung liên';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     return InkWell(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(14),
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
         decoration: BoxDecoration(
-          color: selected
-              ? cs.primaryContainer
-              : cs.surfaceContainerHighest.withValues(alpha: 0.6),
-          borderRadius: BorderRadius.circular(12),
+          color: selected ? AppTheme.oliveDeep : AppTheme.surfaceCard,
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: selected ? cs.primary : Colors.transparent,
-            width: 2,
+            color: selected ? AppTheme.heritageGold : AppTheme.borderSubtle,
+            width: selected ? 2 : 1,
           ),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: AppTheme.heritageGold.withValues(alpha: 0.2),
+                    blurRadius: 10,
+                  ),
+                ]
+              : null,
         ),
         child: Column(
           children: [
             Icon(
               weapon == WeaponType.k54
                   ? Icons.my_location
-                  : weapon == WeaponType.tul1
+                  : weapon == WeaponType.trl
                       ? Icons.bolt
                       : Icons.gps_fixed,
-              color: selected ? cs.primary : cs.onSurfaceVariant,
+              color: selected ? AppTheme.heritageGold : AppTheme.textMuted,
+              size: 24,
             ),
             const SizedBox(height: 6),
             Text(
               weapon.displayName,
               style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 15,
-                color: selected ? cs.onPrimaryContainer : cs.onSurface,
+                fontWeight: FontWeight.w800,
+                fontSize: 15.5,
+                color: selected ? AppTheme.heritageGold : AppTheme.textPrimary,
               ),
             ),
             const SizedBox(height: 2),
             Text(
-              weapon.caliberName,
-              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+              _shortRole,
+              style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '${weapon.defaultDistanceM.toStringAsFixed(0)} m',
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: selected
+                    ? const Color(0xFFD7F5D4)
+                    : AppTheme.textMuted.withValues(alpha: 0.8),
+              ),
             ),
           ],
         ),
@@ -615,45 +769,77 @@ class _CourseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     return InkWell(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(14),
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(13),
         decoration: BoxDecoration(
-          color: selected
-              ? cs.secondaryContainer
-              : cs.surfaceContainerHigh.withValues(alpha: 0.65),
-          borderRadius: BorderRadius.circular(12),
+          color: selected ? AppTheme.surfaceElevated : AppTheme.surfaceCard,
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: selected ? cs.primary : cs.outlineVariant.withValues(alpha: 0.4),
-            width: selected ? 2 : 1,
+            color: selected ? AppTheme.heritageGold : AppTheme.borderSubtle,
+            width: selected ? 1.8 : 1,
           ),
         ),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              selected ? Icons.radio_button_checked : Icons.radio_button_off,
-              color: selected ? cs.primary : cs.onSurfaceVariant,
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(
+                selected ? Icons.check_circle : Icons.radio_button_unchecked,
+                color: selected ? AppTheme.heritageGold : AppTheme.textMuted,
+                size: 21,
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    course.name,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          course.name,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                            color: selected
+                                ? AppTheme.heritageGold
+                                : AppTheme.textPrimary,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.skyAccent.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          course.wordTemplateLabel,
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.skyAccent,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 4),
                   Text(
                     course.summary,
-                    style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppTheme.textMuted,
+                    ),
                   ),
                 ],
               ),

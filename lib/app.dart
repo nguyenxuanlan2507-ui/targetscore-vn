@@ -12,6 +12,7 @@ import 'presentation/screens/session/session_detail_screen.dart';
 import 'presentation/screens/settings/settings_screen.dart';
 import 'presentation/screens/shooters/shooters_screen.dart';
 import 'presentation/screens/templates/templates_screen.dart';
+import 'presentation/theme/app_theme.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
@@ -78,13 +79,7 @@ class TargetScoreApp extends ConsumerWidget {
     return MaterialApp.router(
       title: ViStrings.appName,
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF3F5B2E),
-          brightness: Brightness.dark,
-        ),
-        useMaterial3: true,
-      ),
+      theme: AppTheme.darkTheme(),
       routerConfig: ref.watch(routerProvider),
     );
   }

@@ -64,6 +64,7 @@ class ReportExportService {
         'Mục tiêu',
         'Chế độ',
         'Xạ thủ',
+        'Cấp bậc',
         'Đơn vị',
         'Trạng thái',
         'Số viên khai báo',
@@ -111,6 +112,7 @@ class ReportExportService {
         item.round.targetSlotName ?? 'Bia chính',
         item.round.scoringMode.labelVi,
         shooterName,
+        item.shooter?.rank ?? '',
         item.shooter?.unit ?? '',
         item.round.isVerified ? 'Đã chốt (VERIFIED)' : 'Nháp (DRAFT)',
         item.round.declaredShots,
@@ -161,6 +163,17 @@ class ReportExportService {
     final fontRegular = pw.Font.ttf(regularData);
     final fontBold = pw.Font.ttf(boldData);
 
+    pw.MemoryImage? logoImage;
+    try {
+      final logoData =
+          await _loadFontAsset('assets/images/logo_trung_doan_3.png');
+      logoImage = pw.MemoryImage(
+        logoData.buffer.asUint8List(logoData.offsetInBytes, logoData.lengthInBytes),
+      );
+    } catch (_) {
+      logoImage = null;
+    }
+
     final TargetTemplate template = TargetTemplateJson.parse(session.templateJson);
     final theme = pw.ThemeData.withFont(base: fontRegular, bold: fontBold);
     final doc = pw.Document(
@@ -177,9 +190,17 @@ class ReportExportService {
         header: (ctx) => pw.Row(
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: [
-            pw.Text(
-              'TARGETSCORE VN — BÁO CÁO KẾT QUẢ BẮN',
-              style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11),
+            pw.Row(
+              children: [
+                if (logoImage != null) ...[
+                  pw.Image(logoImage, width: 22, height: 22),
+                  pw.SizedBox(width: 6),
+                ],
+                pw.Text(
+                  'TRUNG ĐOÀN 3 — TARGETSCORE VN — BÁO CÁO KẾT QUẢ BẮN',
+                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10.5),
+                ),
+              ],
             ),
             pw.Text(
               'Trang ${ctx.pageNumber}/${ctx.pagesCount}',
@@ -241,6 +262,7 @@ class ReportExportService {
               headers: const [
                 'Lượt',
                 'Xạ thủ',
+                'Cấp bậc / ĐV',
                 'Trạng thái',
                 'Điểm',
                 '10 / X',
@@ -253,6 +275,12 @@ class ReportExportService {
                   [
                     '#${r.round.roundNumber}',
                     r.shooter?.fullName ?? '—',
+                    [
+                      if (r.shooter?.rank != null && r.shooter!.rank!.isNotEmpty)
+                        r.shooter!.rank!,
+                      if (r.shooter?.unit != null && r.shooter!.unit!.isNotEmpty)
+                        r.shooter!.unit!,
+                    ].join(' • '),
                     r.round.isVerified ? 'Đã chốt' : 'Nháp',
                     '${r.analysis.totalScore}/${r.analysis.maxPossibleScore}',
                     '${r.analysis.tenCount} / ${r.analysis.innerTenCount}',

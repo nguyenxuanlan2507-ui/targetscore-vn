@@ -5,6 +5,7 @@ import '../../../core/error/app_failure.dart';
 import '../../../data/templates/target_template_json.dart';
 import '../../../domain/entities/target_template.dart';
 import '../../providers/providers.dart';
+import '../../theme/app_theme.dart';
 
 /// Quản lý mẫu bia JSON (xem mẫu dựng sẵn, nhập mẫu tuỳ chỉnh như bia số 4/7).
 class TemplatesScreen extends ConsumerWidget {
@@ -22,11 +23,20 @@ class TemplatesScreen extends ConsumerWidget {
     final templatesAsync = ref.watch(templatesProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Quản lý mẫu bia (JSON)')),
+      appBar: AppBar(
+        title: const Row(
+          children: [
+            TrungDoanLogo(size: 28, showGoldRing: false),
+            SizedBox(width: 10),
+            Text('Quản lý mẫu bia (JSON)'),
+          ],
+        ),
+      ),
       body: templatesAsync.when(
-        data: (items) => ListView.builder(
+        data: (items) => ListView.separated(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
           itemCount: items.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 8),
           itemBuilder: (context, index) {
             final t = items[index];
             final isCustom = !_builtInIds.contains(t.id);

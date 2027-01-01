@@ -12,7 +12,12 @@ abstract class ShooterRepository {
   Future<Shooter?> getById(int id);
 
   /// Thêm xạ thủ; ném `StorageFailure` nếu mã đã tồn tại.
-  Future<int> add({required String code, required String fullName, String? unit});
+  Future<int> add({
+    required String code,
+    required String fullName,
+    String? rank,
+    String? unit,
+  });
   Future<void> update(Shooter shooter);
   Future<void> delete(int id);
 }

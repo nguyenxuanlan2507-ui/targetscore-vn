@@ -52,11 +52,17 @@ void main() {
   }
 
   group('Xạ thủ', () {
-    test('thêm, sửa, xoá, trùng mã', () async {
-      final id = await shooters.add(code: 'XT01', fullName: 'Nguyễn Văn A', unit: 'Đội 1');
+    test('thêm, sửa, xoá, cấp bậc, trùng mã', () async {
+      final id = await shooters.add(
+        code: 'XT01',
+        fullName: 'Nguyễn Văn A',
+        rank: 'Trung sĩ',
+        unit: 'Đại đội 9',
+      );
       final s = (await shooters.getById(id))!;
       expect(s.fullName, 'Nguyễn Văn A');
-      expect(s.unit, 'Đội 1');
+      expect(s.rank, 'Trung sĩ');
+      expect(s.unit, 'Đại đội 9');
 
       await expectLater(
         shooters.add(code: 'XT01', fullName: 'Trần B'),
@@ -67,8 +73,16 @@ void main() {
       await expectLater(
           shooters.add(code: ' ', fullName: 'X'), throwsA(isA<StorageFailure>()));
 
-      await shooters.update(Shooter(id: s.id, code: s.code, fullName: 'Nguyễn Văn An', unit: s.unit));
-      expect((await shooters.getById(id))!.fullName, 'Nguyễn Văn An');
+      await shooters.update(Shooter(
+        id: s.id,
+        code: s.code,
+        fullName: 'Nguyễn Văn An',
+        rank: 'Thượng sĩ',
+        unit: s.unit,
+      ));
+      final updated = (await shooters.getById(id))!;
+      expect(updated.fullName, 'Nguyễn Văn An');
+      expect(updated.rank, 'Thượng sĩ');
 
       expect((await shooters.watchAll().first), hasLength(1));
       await shooters.delete(id);

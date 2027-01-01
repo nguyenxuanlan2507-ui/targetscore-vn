@@ -13,12 +13,31 @@ class RangeRules {
   static const int maxSeriesPerSheet = 10;
 }
 
+/// Danh mục cấp bậc quân hàm phổ biến để chọn nhanh khi nhập xạ thủ.
+class MilitaryRanks {
+  const MilitaryRanks._();
+
+  static const List<String> presets = [
+    'Binh nhì',
+    'Binh nhất',
+    'Hạ sĩ',
+    'Trung sĩ',
+    'Thượng sĩ',
+    'Thiếu uý',
+    'Trung uý',
+    'Thượng uý',
+    'Đại uý',
+    'Thiếu tá',
+    'Trung tá',
+  ];
+}
+
 /// Các loại súng hỗ trợ trên thao trường.
 enum WeaponType {
   stv380(
     code: 'STV380',
     displayName: 'STV-380',
-    subtitle: 'Súng trường tấn công • 7.62 mm',
+    subtitle: 'Súng tiểu liên • 7.62 mm',
     caliberName: '7.62 mm',
     caliberMm: 7.62,
     defaultDistanceM: 100,
@@ -26,14 +45,14 @@ enum WeaponType {
   k54(
     code: 'K54',
     displayName: 'K54',
-    subtitle: 'Súng ngắn • 7.62 mm',
+    subtitle: 'Súng ngắn • Bia 4b, 4c • 7.62 mm',
     caliberName: '7.62 mm',
     caliberMm: 7.62,
     defaultDistanceM: 25,
   ),
-  tul1(
-    code: 'TUL1',
-    displayName: 'TUL-1',
+  trl(
+    code: 'TRL',
+    displayName: 'TRL',
     subtitle: 'Súng trung liên • 7.62 mm',
     caliberName: '7.62 mm',
     caliberMm: 7.62,
@@ -58,8 +77,11 @@ enum WeaponType {
 
   static WeaponType? tryFromCode(String? code) {
     if (code == null) return null;
+    final normalized = code.trim().toUpperCase();
+    // Tương thích ngược với buổi bắn cũ từng lưu mã TUL1.
+    if (normalized == 'TUL1') return WeaponType.trl;
     for (final w in WeaponType.values) {
-      if (w.code == code) return w;
+      if (w.code == normalized) return w;
     }
     return null;
   }
@@ -67,7 +89,7 @@ enum WeaponType {
 
 /// Chế độ tính điểm cho từng bia trong bài bắn.
 enum TargetScoringMode {
-  /// Tính điểm vòng từ 5 đến 10 (ngoài vòng 5 = 0 điểm; dùng cho Bia số 4).
+  /// Tính điểm vòng từ 5 đến 10 (ngoài vòng 5 = 0 điểm; dùng cho Bia 4 / 4b / 4c).
   ring5To10('RING_5_10', 'Tính điểm 5–10'),
 
   /// Tính điểm chạm: Trúng (1) / Trượt (0).
@@ -99,10 +121,10 @@ class CourseTargetSlot {
 
   final int slotIndex;
 
-  /// Mã định danh bia (vd `bia_4`, `bia_7`, `bia_8`, `bia_76_1`...).
+  /// Mã định danh bia (vd `bia_4`, `bia_4b_1`, `bia_7`, `bia_8_1`...).
   final String targetCode;
 
-  /// Tên hiển thị tiếng Việt (vd `Bia số 4`, `Bia số 76 (#1)`).
+  /// Tên hiển thị tiếng Việt (vd `Bia số 4`, `Bia số 4b (Lần 1)`).
   final String displayName;
   final TargetScoringMode scoringMode;
 
@@ -147,13 +169,15 @@ class CourseTargetSlot {
   }
 }
 
-/// Định nghĩa một bài bắn gắn với loại súng.
+/// Định nghĩa một bài bắn gắn với loại súng và mẫu file Word tương ứng.
 class ShootingCourse {
   const ShootingCourse({
     required this.code,
     required this.name,
     required this.summary,
     required this.slots,
+    required this.wordTemplateAsset,
+    required this.wordTemplateLabel,
     this.isCustomizable = false,
   });
 
@@ -161,6 +185,12 @@ class ShootingCourse {
   final String name;
   final String summary;
   final List<CourseTargetSlot> slots;
+
+  /// Đường dẫn asset mẫu `.docx` tương ứng để xuất danh sách tổng hợp điểm.
+  final String wordTemplateAsset;
+
+  /// Nhãn tên mẫu Word hiển thị cho người dùng biết sẽ xuất ra biểu mẫu nào.
+  final String wordTemplateLabel;
 
   /// `true` cho Bài 3 — cho phép người vận hành tuỳ chọn danh sách bia.
   final bool isCustomizable;
@@ -184,17 +214,37 @@ class AvailableTargetOption {
   final String defaultTemplateId;
 }
 
-/// Danh mục bài bắn chuẩn theo yêu cầu nghiệp vụ.
+/// Danh mục bài bắn chuẩn theo từng loại súng (STV-380, K54, TRL) và biểu mẫu
+/// Word tổng hợp điểm của Trung đoàn 3 / Tiểu đoàn 9.
 class MilitaryCourseCatalog {
   const MilitaryCourseCatalog._();
 
   static const String templateBia4Id = 'bia_so_4_reference';
   static const String templateHitMissId = 'bia_cham_reference';
 
+  static const String wordStvBai0 = 'assets/word_templates/stv_bai_0.docx';
+  static const String wordStvBai1 = 'assets/word_templates/stv_bai_1.docx';
+  static const String wordStvBai2 = 'assets/word_templates/stv_bai_2.docx';
+  static const String wordStvBai3 = 'assets/word_templates/stv_bai_3.docx';
+  static const String wordK54Bai1 = 'assets/word_templates/k54_bai_1.docx';
+  static const String wordTrlBai1 = 'assets/word_templates/trl_bai_1.docx';
+
   static const List<AvailableTargetOption> customizableTargets = [
     AvailableTargetOption(
       targetCode: 'bia_4',
       displayName: 'Bia số 4',
+      defaultMode: TargetScoringMode.ring5To10,
+      defaultTemplateId: templateBia4Id,
+    ),
+    AvailableTargetOption(
+      targetCode: 'bia_4b',
+      displayName: 'Bia số 4b',
+      defaultMode: TargetScoringMode.ring5To10,
+      defaultTemplateId: templateBia4Id,
+    ),
+    AvailableTargetOption(
+      targetCode: 'bia_4c',
+      displayName: 'Bia số 4c',
       defaultMode: TargetScoringMode.ring5To10,
       defaultTemplateId: templateBia4Id,
     ),
@@ -205,8 +255,8 @@ class MilitaryCourseCatalog {
       defaultTemplateId: templateHitMissId,
     ),
     AvailableTargetOption(
-      targetCode: 'bia_6',
-      displayName: 'Bia số 6',
+      targetCode: 'bia_6b',
+      displayName: 'Bia số 6b',
       defaultMode: TargetScoringMode.hitMiss,
       defaultTemplateId: templateHitMissId,
     ),
@@ -219,6 +269,12 @@ class MilitaryCourseCatalog {
     AvailableTargetOption(
       targetCode: 'bia_7b',
       displayName: 'Bia số 7b',
+      defaultMode: TargetScoringMode.hitMiss,
+      defaultTemplateId: templateHitMissId,
+    ),
+    AvailableTargetOption(
+      targetCode: 'bia_7b2',
+      displayName: 'Bia số 7b2',
       defaultMode: TargetScoringMode.hitMiss,
       defaultTemplateId: templateHitMissId,
     ),
@@ -246,19 +302,15 @@ class MilitaryCourseCatalog {
       defaultMode: TargetScoringMode.hitMiss,
       defaultTemplateId: templateHitMissId,
     ),
-    AvailableTargetOption(
-      targetCode: 'bia_76',
-      displayName: 'Bia số 76',
-      defaultMode: TargetScoringMode.hitMiss,
-      defaultTemplateId: templateHitMissId,
-    ),
   ];
 
-  static final List<ShootingCourse> _stvAndK54Courses = [
+  static final List<ShootingCourse> _stv380Courses = [
     const ShootingCourse(
       code: 'bai_0',
-      name: 'Bài 0',
+      name: 'Bài 0 (Bia số 4)',
       summary: '1 bia: Bia số 4 (tính điểm 5–10) • 3 viên/loạt',
+      wordTemplateAsset: wordStvBai0,
+      wordTemplateLabel: 'STV BIA 4.docx',
       slots: [
         CourseTargetSlot(
           slotIndex: 0,
@@ -272,7 +324,9 @@ class MilitaryCourseCatalog {
     const ShootingCourse(
       code: 'bai_1',
       name: 'Bài 1',
-      summary: '3 bia: Bia số 4 (5–10đ), Bia số 7 & Bia số 8 (chạm) • 3 viên/bia',
+      summary: '3 bia: Bia số 4 (5–10đ), Bia số 7 & Bia số 8 • 3 viên/bia',
+      wordTemplateAsset: wordStvBai1,
+      wordTemplateLabel: 'STV BÀI 1.docx',
       slots: [
         CourseTargetSlot(
           slotIndex: 0,
@@ -300,7 +354,9 @@ class MilitaryCourseCatalog {
     const ShootingCourse(
       code: 'bai_2',
       name: 'Bài 2',
-      summary: '5 bia tính chạm: Bia 5, 6, 10, 7b, 8c • 3 viên/bia',
+      summary: '5 bia tính chạm: Bia 5, 6b, 7b, 10, 8c • 3 viên/bia',
+      wordTemplateAsset: wordStvBai2,
+      wordTemplateLabel: 'STV BÀI 2.docx',
       slots: [
         CourseTargetSlot(
           slotIndex: 0,
@@ -311,22 +367,22 @@ class MilitaryCourseCatalog {
         ),
         CourseTargetSlot(
           slotIndex: 1,
-          targetCode: 'bia_6',
-          displayName: 'Bia số 6',
+          targetCode: 'bia_6b',
+          displayName: 'Bia số 6b',
           scoringMode: TargetScoringMode.hitMiss,
           templateId: templateHitMissId,
         ),
         CourseTargetSlot(
           slotIndex: 2,
-          targetCode: 'bia_10',
-          displayName: 'Bia số 10',
+          targetCode: 'bia_7b',
+          displayName: 'Bia số 7b',
           scoringMode: TargetScoringMode.hitMiss,
           templateId: templateHitMissId,
         ),
         CourseTargetSlot(
           slotIndex: 3,
-          targetCode: 'bia_7b',
-          displayName: 'Bia số 7b',
+          targetCode: 'bia_10',
+          displayName: 'Bia số 10',
           scoringMode: TargetScoringMode.hitMiss,
           templateId: templateHitMissId,
         ),
@@ -341,28 +397,44 @@ class MilitaryCourseCatalog {
     ),
     const ShootingCourse(
       code: 'bai_3',
-      name: 'Bài 3 (Tuỳ biến)',
-      summary: 'Cấu hình linh hoạt danh sách bia & chế độ chấm • 3 viên/bia',
+      name: 'Bài 3',
+      summary: '5 bia tính chạm: Bia 5, 6b, 7b, 7b2, 8c (có thể tuỳ biến) • 3 viên/bia',
+      wordTemplateAsset: wordStvBai3,
+      wordTemplateLabel: 'STV BÀI 3.docx',
       isCustomizable: true,
       slots: [
         CourseTargetSlot(
           slotIndex: 0,
-          targetCode: 'bia_4',
-          displayName: 'Bia số 4',
-          scoringMode: TargetScoringMode.ring5To10,
-          templateId: templateBia4Id,
+          targetCode: 'bia_5',
+          displayName: 'Bia số 5',
+          scoringMode: TargetScoringMode.hitMiss,
+          templateId: templateHitMissId,
         ),
         CourseTargetSlot(
           slotIndex: 1,
-          targetCode: 'bia_7',
-          displayName: 'Bia số 7',
+          targetCode: 'bia_6b',
+          displayName: 'Bia số 6b',
           scoringMode: TargetScoringMode.hitMiss,
           templateId: templateHitMissId,
         ),
         CourseTargetSlot(
           slotIndex: 2,
-          targetCode: 'bia_8',
-          displayName: 'Bia số 8',
+          targetCode: 'bia_7b',
+          displayName: 'Bia số 7b',
+          scoringMode: TargetScoringMode.hitMiss,
+          templateId: templateHitMissId,
+        ),
+        CourseTargetSlot(
+          slotIndex: 3,
+          targetCode: 'bia_7b2',
+          displayName: 'Bia số 7b2',
+          scoringMode: TargetScoringMode.hitMiss,
+          templateId: templateHitMissId,
+        ),
+        CourseTargetSlot(
+          slotIndex: 4,
+          targetCode: 'bia_8c',
+          displayName: 'Bia số 8c',
           scoringMode: TargetScoringMode.hitMiss,
           templateId: templateHitMissId,
         ),
@@ -370,11 +442,78 @@ class MilitaryCourseCatalog {
     ),
   ];
 
-  static final List<ShootingCourse> _tul1Courses = [
+  /// Bài bắn riêng cho súng ngắn K54: chỉ bắn Bia 4b và Bia 4c (đúng mẫu K54 bài 1.docx).
+  static final List<ShootingCourse> _k54Courses = [
     const ShootingCourse(
-      code: 'tul1_bai_1',
-      name: 'Bài 1 (TUL-1)',
-      summary: '3 mục tiêu tính chạm: 1 Bia số 16 & 2 Bia số 76 • 3 viên/bia',
+      code: 'k54_bai_1',
+      name: 'Bài 1 (K54 — Bia 4b, 4c)',
+      summary: '4 lượt bia theo bảng điểm: Bia 4b, Bia 4c, Bia 4b, Bia 4c • 3 viên/bia',
+      wordTemplateAsset: wordK54Bai1,
+      wordTemplateLabel: 'K54 bài 1.docx',
+      slots: [
+        CourseTargetSlot(
+          slotIndex: 0,
+          targetCode: 'bia_4b_1',
+          displayName: 'Bia 4b (Lần 1)',
+          scoringMode: TargetScoringMode.ring5To10,
+          templateId: templateBia4Id,
+        ),
+        CourseTargetSlot(
+          slotIndex: 1,
+          targetCode: 'bia_4c_1',
+          displayName: 'Bia 4c (Lần 1)',
+          scoringMode: TargetScoringMode.ring5To10,
+          templateId: templateBia4Id,
+        ),
+        CourseTargetSlot(
+          slotIndex: 2,
+          targetCode: 'bia_4b_2',
+          displayName: 'Bia 4b (Lần 2)',
+          scoringMode: TargetScoringMode.ring5To10,
+          templateId: templateBia4Id,
+        ),
+        CourseTargetSlot(
+          slotIndex: 3,
+          targetCode: 'bia_4c_2',
+          displayName: 'Bia 4c (Lần 2)',
+          scoringMode: TargetScoringMode.ring5To10,
+          templateId: templateBia4Id,
+        ),
+      ],
+    ),
+    const ShootingCourse(
+      code: 'k54_bia_4b_4c',
+      name: 'Bắn cơ bản Bia 4b & 4c',
+      summary: '2 bia: Bia số 4b & Bia số 4c (tính điểm 5–10) • 3 viên/bia',
+      wordTemplateAsset: wordK54Bai1,
+      wordTemplateLabel: 'K54 bài 1.docx',
+      slots: [
+        CourseTargetSlot(
+          slotIndex: 0,
+          targetCode: 'bia_4b',
+          displayName: 'Bia số 4b',
+          scoringMode: TargetScoringMode.ring5To10,
+          templateId: templateBia4Id,
+        ),
+        CourseTargetSlot(
+          slotIndex: 1,
+          targetCode: 'bia_4c',
+          displayName: 'Bia số 4c',
+          scoringMode: TargetScoringMode.ring5To10,
+          templateId: templateBia4Id,
+        ),
+      ],
+    ),
+  ];
+
+  /// Bài bắn cho súng Trung liên (TRL) — khớp bảng điểm trl bài 1.docx (Bia 16, Bia 8, Bia 8).
+  static final List<ShootingCourse> _trlCourses = [
+    const ShootingCourse(
+      code: 'trl_bai_1',
+      name: 'Bài 1 (Trung liên — TRL)',
+      summary: '3 mục tiêu tính chạm: 1 Bia số 16 & 2 Bia số 8 • 3 viên/bia',
+      wordTemplateAsset: wordTrlBai1,
+      wordTemplateLabel: 'trl bài 1.docx',
       slots: [
         CourseTargetSlot(
           slotIndex: 0,
@@ -385,15 +524,15 @@ class MilitaryCourseCatalog {
         ),
         CourseTargetSlot(
           slotIndex: 1,
-          targetCode: 'bia_76_1',
-          displayName: 'Bia số 76 (#1)',
+          targetCode: 'bia_8_1',
+          displayName: 'Bia số 8 (#1)',
           scoringMode: TargetScoringMode.hitMiss,
           templateId: templateHitMissId,
         ),
         CourseTargetSlot(
           slotIndex: 2,
-          targetCode: 'bia_76_2',
-          displayName: 'Bia số 76 (#2)',
+          targetCode: 'bia_8_2',
+          displayName: 'Bia số 8 (#2)',
           scoringMode: TargetScoringMode.hitMiss,
           templateId: templateHitMissId,
         ),
@@ -404,18 +543,32 @@ class MilitaryCourseCatalog {
   static List<ShootingCourse> coursesFor(WeaponType weapon) {
     switch (weapon) {
       case WeaponType.stv380:
+        return _stv380Courses;
       case WeaponType.k54:
-        return _stvAndK54Courses;
-      case WeaponType.tul1:
-        return _tul1Courses;
+        return _k54Courses;
+      case WeaponType.trl:
+        return _trlCourses;
     }
   }
 
-  static ShootingCourse? findCourse(WeaponType weapon, String code) {
+  static ShootingCourse? findCourse(WeaponType weapon, String? code) {
+    if (code == null) return null;
+    // Tương thích ngược nếu buổi bắn cũ lưu mã `tul1_bai_1`.
+    final normalized = code == 'tul1_bai_1' ? 'trl_bai_1' : code;
     for (final c in coursesFor(weapon)) {
-      if (c.code == code) return c;
+      if (c.code == normalized) return c;
     }
     return null;
+  }
+
+  /// Trả về đường dẫn mẫu Word `.docx` tương ứng với `(weapon, courseCode)`.
+  static String wordTemplateAssetFor(WeaponType? weapon, String? courseCode) {
+    if (weapon != null) {
+      final course = findCourse(weapon, courseCode);
+      if (course != null) return course.wordTemplateAsset;
+      return coursesFor(weapon).first.wordTemplateAsset;
+    }
+    return wordStvBai0;
   }
 }
 

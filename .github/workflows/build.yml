@@ -31,7 +31,8 @@ permissions:
 jobs:
   build-ios:
     name: Build iOS (.ipa chưa ký - sideload)
-    if: github.event_name == 'push' || inputs.platform == 'ios' || inputs.platform == 'both'
+    # Chạy iOS trên GitHub Actions khi kích hoạt thủ công (Codemagic đảm nhiệm iOS tự động khi push)
+    if: github.event_name == 'workflow_dispatch' && (inputs.platform == 'ios' || inputs.platform == 'both')
     runs-on: ${{ inputs.macos_runner || 'macos-15-intel' }}
     timeout-minutes: 45
 

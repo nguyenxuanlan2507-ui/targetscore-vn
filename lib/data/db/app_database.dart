@@ -12,7 +12,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -27,6 +27,9 @@ class AppDatabase extends _$AppDatabase {
             await m.addColumn(rounds, rounds.targetSlotIndex);
             await m.addColumn(rounds, rounds.targetSlotName);
             await m.addColumn(rounds, rounds.scoringMode);
+          }
+          if (from < 3) {
+            await m.addColumn(shooters, shooters.rank);
           }
         },
         beforeOpen: (details) async {

@@ -34,46 +34,80 @@ Uint8List _makeJpeg(int w, int h) {
 }
 
 void main() {
-  group('Danh mục súng & bài bắn quân sự', () {
-    test('STV-380 và K54 có đủ Bài 0, 1, 2, 3 và 3 viên/bia', () {
-      for (final weapon in const [WeaponType.stv380, WeaponType.k54]) {
-        final courses = MilitaryCourseCatalog.coursesFor(weapon);
-        expect(courses.map((c) => c.code), ['bai_0', 'bai_1', 'bai_2', 'bai_3']);
+  group('Danh mục súng & bài bắn quân sự (STV-380, K54, TRL)', () {
+    test('STV-380 có đủ Bài 0, 1, 2, 3 khớp biểu mẫu Word và 3 viên/bia', () {
+      final courses = MilitaryCourseCatalog.coursesFor(WeaponType.stv380);
+      expect(courses.map((c) => c.code), ['bai_0', 'bai_1', 'bai_2', 'bai_3']);
 
-        // Bài 0: Bia số 4 tính điểm 5–10
-        expect(courses[0].slots, hasLength(1));
-        expect(courses[0].slots.first.displayName, 'Bia số 4');
-        expect(courses[0].slots.first.scoringMode, TargetScoringMode.ring5To10);
-        expect(courses[0].slots.first.shotsPerTarget, 3);
+      // Bài 0: Bia số 4 tính điểm 5–10
+      expect(courses[0].slots, hasLength(1));
+      expect(courses[0].slots.first.displayName, 'Bia số 4');
+      expect(courses[0].slots.first.scoringMode, TargetScoringMode.ring5To10);
+      expect(courses[0].slots.first.shotsPerTarget, 3);
+      expect(courses[0].wordTemplateAsset, MilitaryCourseCatalog.wordStvBai0);
 
-        // Bài 1: 3 bia gồm bia 4, bia 7, bia 8
-        expect(courses[1].slots.map((s) => s.displayName),
-            ['Bia số 4', 'Bia số 7', 'Bia số 8']);
-        expect(courses[1].slots[0].scoringMode, TargetScoringMode.ring5To10);
-        expect(courses[1].slots[1].scoringMode, TargetScoringMode.hitMiss);
-        expect(courses[1].slots[2].scoringMode, TargetScoringMode.hitMiss);
+      // Bài 1: 3 bia gồm bia 4, bia 7, bia 8
+      expect(courses[1].slots.map((s) => s.displayName),
+          ['Bia số 4', 'Bia số 7', 'Bia số 8']);
+      expect(courses[1].slots[0].scoringMode, TargetScoringMode.ring5To10);
+      expect(courses[1].slots[1].scoringMode, TargetScoringMode.hitMiss);
+      expect(courses[1].slots[2].scoringMode, TargetScoringMode.hitMiss);
+      expect(courses[1].wordTemplateAsset, MilitaryCourseCatalog.wordStvBai1);
 
-        // Bài 2: 5 bia tính chạm gồm 5, 6, 10, 7b, 8c
-        expect(courses[2].slots.map((s) => s.displayName),
-            ['Bia số 5', 'Bia số 6', 'Bia số 10', 'Bia số 7b', 'Bia số 8c']);
-        expect(
-          courses[2]
-              .slots
-              .every((s) => s.scoringMode == TargetScoringMode.hitMiss),
-          isTrue,
-        );
+      // Bài 2: 5 bia tính chạm gồm 5, 6b, 7b, 10, 8c (đúng thứ tự STV BÀI 2.docx)
+      expect(courses[2].slots.map((s) => s.displayName),
+          ['Bia số 5', 'Bia số 6b', 'Bia số 7b', 'Bia số 10', 'Bia số 8c']);
+      expect(
+        courses[2]
+            .slots
+            .every((s) => s.scoringMode == TargetScoringMode.hitMiss),
+        isTrue,
+      );
+      expect(courses[2].wordTemplateAsset, MilitaryCourseCatalog.wordStvBai2);
 
-        // Bài 3: cấu hình linh hoạt
-        expect(courses[3].isCustomizable, isTrue);
-      }
+      // Bài 3: mặc định 5 bia khớp STV BÀI 3.docx và cho phép tuỳ biến
+      expect(courses[3].isCustomizable, isTrue);
+      expect(courses[3].slots.map((s) => s.displayName),
+          ['Bia số 5', 'Bia số 6b', 'Bia số 7b', 'Bia số 7b2', 'Bia số 8c']);
+      expect(courses[3].wordTemplateAsset, MilitaryCourseCatalog.wordStvBai3);
     });
 
-    test('TUL-1 có Bài 1 tính điểm chạm: 1 Bia 16 và 2 Bia 76 (mỗi bia 3 viên)',
+    test('K54 có bài bắn riêng chỉ dùng Bia 4b và Bia 4c (không chung STV-380)',
         () {
-      final courses = MilitaryCourseCatalog.coursesFor(WeaponType.tul1);
+      final courses = MilitaryCourseCatalog.coursesFor(WeaponType.k54);
+      expect(courses.map((c) => c.code), ['k54_bai_1', 'k54_bia_4b_4c']);
+
+      // Bài 1 K54: 4 cột bia khớp K54 bài 1.docx
+      expect(courses[0].slots.map((s) => s.displayName), [
+        'Bia 4b (Lần 1)',
+        'Bia 4c (Lần 1)',
+        'Bia 4b (Lần 2)',
+        'Bia 4c (Lần 2)',
+      ]);
+      expect(courses[0].wordTemplateAsset, MilitaryCourseCatalog.wordK54Bai1);
+      expect(
+        courses[0].slots.every((s) => s.shotsPerTarget == 3),
+        isTrue,
+      );
+
+      // Bắn cơ bản 2 bia: Bia 4b & Bia 4c
+      expect(courses[1].slots.map((s) => s.displayName),
+          ['Bia số 4b', 'Bia số 4c']);
+    });
+
+    test('TRL (Trung liên) thay thế TUL-1, khớp trl bài 1.docx (1 Bia 16 & 2 Bia 8)',
+        () {
+      expect(WeaponType.trl.displayName, 'TRL');
+      expect(WeaponType.tryFromCode('TRL'), WeaponType.trl);
+      // Tương thích ngược với buổi bắn cũ từng lưu mã TUL1.
+      expect(WeaponType.tryFromCode('TUL1'), WeaponType.trl);
+
+      final courses = MilitaryCourseCatalog.coursesFor(WeaponType.trl);
       expect(courses, hasLength(1));
+      expect(courses.first.code, 'trl_bai_1');
+      expect(courses.first.wordTemplateAsset, MilitaryCourseCatalog.wordTrlBai1);
       expect(courses.first.slots.map((s) => s.displayName),
-          ['Bia số 16', 'Bia số 76 (#1)', 'Bia số 76 (#2)']);
+          ['Bia số 16', 'Bia số 8 (#1)', 'Bia số 8 (#2)']);
       expect(
         courses.first.slots.every(
           (s) =>
@@ -94,7 +128,6 @@ void main() {
       );
       const engine = ScoringEngine();
 
-      // Bia số 4: tâm (0,0) = 10đ; r=190 = 5đ; r=220 (ngoài vòng 5) = 0đ.
       expect(
         engine
             .scoreShot(
@@ -129,7 +162,6 @@ void main() {
         0,
       );
 
-      // Bia chạm: trong thân bia = 1 (Trúng), ngoài = 0 (Trượt).
       final hit = engine.scoreShot(
         template: biaCham,
         hole: const BulletHole(id: 'a', center: Point2D(0, 0)),
@@ -184,7 +216,6 @@ void main() {
       );
 
       String? prevAfterPath;
-      // Mô phỏng 10 loạt liên tiếp trên Tấm #1, Bia số 4 (slot 0), mỗi loạt 3 viên.
       for (var series = 1; series <= 10; series++) {
         final rid = await rounds.createDraft(
           sessionId: sid,
@@ -215,15 +246,12 @@ void main() {
         prevAfterPath = afterPath;
       }
 
-      // Kiểm tra đủ 10 ảnh riêng biệt cho 10 loạt.
       final savedAll = await rounds.watchBySession(sid).first;
       expect(savedAll, hasLength(10));
       expect(savedAll.map((r) => r.afterImagePath).toSet(), hasLength(10));
-      // Loạt 2 phải dùng ảnh SAU của Loạt 1 làm ảnh TRƯỚC (Rolling Baseline).
       expect(savedAll[1].baselineImagePath, savedAll[0].afterImagePath);
       expect(savedAll[9].baselineImagePath, savedAll[8].afterImagePath);
 
-      // Ở Loạt 10, phải nạp được đúng 27 lỗ cũ (9 loạt trước × 3 viên).
       final prevBefore10 = await rounds.loadPreviousHoles(
         sessionId: sid,
         targetSheetNumber: 1,
@@ -234,7 +262,6 @@ void main() {
       expect(prevBefore10.first.seriesNumber, 1);
       expect(prevBefore10.last.seriesNumber, 9);
 
-      // Khi thay bia mới (Tấm #2, Loạt 1) -> lỗ cũ = 0, lịch sử Tấm #1 vẫn còn nguyên.
       final prevOnNewSheet = await rounds.loadPreviousHoles(
         sessionId: sid,
         targetSheetNumber: 2,
@@ -243,7 +270,6 @@ void main() {
       );
       expect(prevOnNewSheet, isEmpty);
 
-      // Kiểm tra render ảnh đánh dấu có cả lỗ mới (ĐỎ) và lỗ cũ (VÀNG) + chú thích.
       const analyzer = RoundAnalyzer();
       final analysis = analyzer.analyze(
         template: bia4,
@@ -265,7 +291,7 @@ void main() {
     });
   });
 
-  group('Widget test — Chọn súng TUL-1, Bài 1 (3 mục tiêu) & Soi Zoom 10x', () {
+  group('Widget test — Chọn súng TRL & K54 (Bia 4b, 4c)', () {
     late AppDatabase db;
     late Directory tempDir;
 
@@ -279,7 +305,7 @@ void main() {
       if (tempDir.existsSync()) await tempDir.delete(recursive: true);
     });
 
-    testWidgets('Tạo buổi bắn TUL-1 hiển thị đúng Bia 16 & 2 Bia 76 (chu kỳ 10 loạt)',
+    testWidgets('Tạo buổi bắn TRL hiển thị đúng Bia 16 & 2 Bia 8 và nút xuất Word',
         (tester) async {
       tester.view.physicalSize = const Size(1080, 2200);
       tester.view.devicePixelRatio = 2.0;
@@ -331,10 +357,15 @@ void main() {
       await flush();
       await flush();
 
-      // Chọn súng TUL-1 -> tự động hiển thị Bài 1 (TUL-1).
-      await tester.tap(find.byKey(const ValueKey('weapon_TUL1')));
+      // Kiểm tra K54 hiện Bia 4b & Bia 4c riêng biệt.
+      await tester.tap(find.byKey(const ValueKey('weapon_K54')));
       await tester.pump();
-      expect(find.text('Bài 1 (TUL-1)'), findsOneWidget);
+      expect(find.text('Bài 1 (K54 — Bia 4b, 4c)'), findsOneWidget);
+
+      // Chọn súng TRL -> hiển thị Bài 1 (Trung liên — TRL).
+      await tester.tap(find.byKey(const ValueKey('weapon_TRL')));
+      await tester.pump();
+      expect(find.text('Bài 1 (Trung liên — TRL)'), findsOneWidget);
 
       await tester.ensureVisible(find.byKey(const ValueKey('btn_create_session')));
       await tester.pump();
@@ -344,8 +375,9 @@ void main() {
       await flush();
 
       expect(find.textContaining('Bia số 16'), findsWidgets);
-      expect(find.textContaining('Bia số 76 (#1)'), findsWidgets);
-      expect(find.textContaining('Bia số 76 (#2)'), findsWidgets);
+      expect(find.textContaining('Bia số 8 (#1)'), findsWidgets);
+      expect(find.textContaining('Bia số 8 (#2)'), findsWidgets);
+      expect(find.byKey(const ValueKey('btn_export_word')), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(Duration.zero);

@@ -9,6 +9,7 @@ class Shooter {
     required this.id,
     required this.code,
     required this.fullName,
+    this.rank,
     this.unit,
   });
 
@@ -18,7 +19,10 @@ class Shooter {
   final String code;
   final String fullName;
 
-  /// Đơn vị / đội.
+  /// Cấp bậc (vd: Binh nhất, Hạ sĩ, Trung uý...).
+  final String? rank;
+
+  /// Đơn vị / đội (vd: Đại đội 9, Trung đội 1...).
   final String? unit;
 }
 
@@ -60,7 +64,7 @@ class ShootingSession {
   final ClickUnit? clickUnit;
   final double? clickValue;
 
-  /// Loại súng (`STV380`, `K54`, `TUL1`) và mã bài bắn (`bai_0`, `bai_1`, ...).
+  /// Loại súng (`STV380`, `K54`, `TRL`) và mã bài bắn (`bai_0`, `k54_bai_1`, `trl_bai_1`, ...).
   final String? weaponCode;
   final String? courseCode;
 
