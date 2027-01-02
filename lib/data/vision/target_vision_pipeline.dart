@@ -1,6 +1,8 @@
 import 'dart:isolate';
 import 'dart:math' as math;
 
+import 'package:opencv_dart/opencv_dart.dart' as cv;
+
 import '../../core/error/app_failure.dart';
 import '../../core/geometry/point2d.dart';
 import '../../domain/detection/bullet_hole_detector.dart';
@@ -90,20 +92,30 @@ class TargetVisionPipeline {
               imageRole: 'before',
             );
 
-      var afterCornersScaled = request.afterCorners != null
-          ? DetectedCorners(
-              [
-                for (final p in request.afterCorners!)
-                  Point2D(p.x * afterImg.scale, p.y * afterImg.scale),
-              ],
-              CornerMethod.manual,
-            )
-          : CornerDetector.detect(
-              bgr: afterImg.mat,
-              template: request.template,
-              options: opt,
-              imageRole: 'after',
-            );
+      DetectedCorners? afterCornersScaled;
+      CornersNotFoundFailure? afterCornersError;
+      if (request.afterCorners != null) {
+        afterCornersScaled = DetectedCorners(
+          [
+            for (final p in request.afterCorners!)
+              Point2D(p.x * afterImg.scale, p.y * afterImg.scale),
+          ],
+          CornerMethod.manual,
+        );
+      } else {
+        try {
+          afterCornersScaled = CornerDetector.detect(
+            bgr: afterImg.mat,
+            template: request.template,
+            options: opt,
+            imageRole: 'after',
+          );
+        } on CornersNotFoundFailure catch (e) {
+          // Chưa ném lỗi vội: thử cứu bằng khớp thẳng ORB từ ảnh SAU gốc sang
+          // ảnh TRƯỚC đã nắn phẳng (hữu ích khi bóng đổ che góc bia SAU).
+          afterCornersError = e;
+        }
+      }
       millis['corners'] = stepSw.elapsedMilliseconds;
 
       // Bước 2: Nắn phẳng phối cảnh (Homography).
@@ -117,12 +129,14 @@ class TargetVisionPipeline {
         geometry: geometry,
         scope: scope,
       );
-      var afterRect = PerspectiveRectifier.rectify(
-        srcBgr: afterImg.mat,
-        cornersPx: afterCornersScaled.points,
-        geometry: geometry,
-        scope: scope,
-      );
+      cv.Mat? afterRect = afterCornersScaled == null
+          ? null
+          : PerspectiveRectifier.rectify(
+              srcBgr: afterImg.mat,
+              cornersPx: afterCornersScaled.points,
+              geometry: geometry,
+              scope: scope,
+            );
       scope.release(baseImg.mat);
       millis['rectify'] = stepSw.elapsedMilliseconds;
 
@@ -130,16 +144,19 @@ class TargetVisionPipeline {
       stepSw
         ..reset()
         ..start();
-      var reg = FineRegistration.align(
-        baselineRectified: baseRect,
-        afterRectified: afterRect,
-        options: opt,
-        scope: scope,
-      );
-      // Nếu căn chỉnh giữa 2 ảnh đã nắn phẳng thất bại (thường do bóng đổ che
-      // khuất 1 cạnh tờ giấy ở ảnh SAU làm bước 1 bắt góc sai), thử khớp thẳng
-      // ảnh gốc SAU về ảnh TRƯỚC đã nắn phẳng bằng ORB + Homography.
-      if (!reg.info.success && request.afterCorners == null) {
+      RegistrationOutcome? reg;
+      if (afterRect != null) {
+        reg = FineRegistration.align(
+          baselineRectified: baseRect,
+          afterRectified: afterRect,
+          options: opt,
+          scope: scope,
+        );
+      }
+      // Nếu không tìm được góc ảnh SAU hoặc căn chỉnh giữa 2 ảnh đã nắn phẳng
+      // thất bại, thử khớp thẳng ảnh gốc SAU về ảnh TRƯỚC đã nắn phẳng.
+      if ((afterRect == null || !reg!.info.success) &&
+          request.afterCorners == null) {
         final rescued = FineRegistration.alignRawAfterToBaseline(
           afterRawBgr: afterImg.mat,
           baselineRectified: baseRect,
@@ -147,7 +164,7 @@ class TargetVisionPipeline {
           scope: scope,
         );
         if (rescued != null) {
-          scope.release(afterRect);
+          if (afterRect != null) scope.release(afterRect);
           afterRect = rescued.rectifiedAfter;
           afterCornersScaled =
               DetectedCorners(rescued.projectedCorners, CornerMethod.quad);
@@ -161,6 +178,13 @@ class TargetVisionPipeline {
             ),
           );
         }
+      }
+      if (afterRect == null || afterCornersScaled == null || reg == null) {
+        throw afterCornersError ??
+            const CornersNotFoundFailure(
+              'Không tự nhận diện được 4 góc bia trên ảnh SAU khi bắn.',
+              imageRole: 'after',
+            );
       }
       scope.release(afterImg.mat);
       if (!reg.info.success) {
@@ -247,6 +271,9 @@ class TargetVisionPipeline {
             source: HoleSource.auto,
             flags: flags,
             areaMm2: d.areaMm2,
+            // Đảo dấu góc vì hệ ảnh y hướng xuống còn hệ toạ độ bia (mm) y hướng lên.
+            axisAngleRad: d.axisAngleRad == null ? null : -d.axisAngleRad!,
+            axisLengthMm: d.axisLengthMm,
           ),
         );
       }

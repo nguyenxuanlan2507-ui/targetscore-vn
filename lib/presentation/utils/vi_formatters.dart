@@ -32,14 +32,16 @@ class ViFormatters {
   /// Gợi ý chỉnh thước ngắm, ví dụ: `Chỉnh Trái 3.2 click, Xuống 1.8 click`.
   static String describeSightCorrection(SightCorrection c) {
     final parts = <String>[];
-    if (c.windageDirection != HorizontalDirection.centered) {
+    final wStr = c.windageClicks.toStringAsFixed(1);
+    final eStr = c.elevationClicks.toStringAsFixed(1);
+    if (wStr != '0.0' && c.windageDirection != HorizontalDirection.centered) {
       final dir =
           c.windageDirection == HorizontalDirection.left ? 'Trái' : 'Phải';
-      parts.add('$dir ${c.windageClicks.toStringAsFixed(1)} click');
+      parts.add('$dir $wStr click');
     }
-    if (c.elevationDirection != VerticalDirection.centered) {
+    if (eStr != '0.0' && c.elevationDirection != VerticalDirection.centered) {
       final dir = c.elevationDirection == VerticalDirection.high ? 'Lên' : 'Xuống';
-      parts.add('$dir ${c.elevationClicks.toStringAsFixed(1)} click');
+      parts.add('$dir $eStr click');
     }
     final body = parts.isEmpty ? 'Không cần chỉnh' : 'Chỉnh ${parts.join(', ')}';
     return '$body (${SightCorrection.disclaimerVi})';

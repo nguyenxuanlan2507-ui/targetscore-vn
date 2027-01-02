@@ -17,6 +17,7 @@ import '../../../domain/entities/military_catalog.dart';
 import '../../../domain/entities/session_models.dart';
 import '../../../domain/entities/target_template.dart';
 import '../../../domain/scoring/round_analyzer.dart';
+import '../../../domain/scoring/score_evaluator.dart';
 import '../../controllers/hitl_editor_controller.dart';
 import '../../providers/providers.dart';
 import '../../utils/vi_formatters.dart';
@@ -538,9 +539,11 @@ class _ResultReviewScreenState extends ConsumerState<ResultReviewScreen> {
           // Chú thích màu ĐỎ (mới) / VÀNG (cũ) + Thống kê trực tiếp.
           Expanded(
             flex: 4,
-            child: ListView(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-              children: [
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                 Wrap(
                   spacing: 12,
                   runSpacing: 4,
@@ -592,7 +595,8 @@ class _ResultReviewScreenState extends ConsumerState<ResultReviewScreen> {
                       ),
                   ],
                 ),
-              ],
+                ],
+              ),
             ),
           ),
 
@@ -934,23 +938,43 @@ class _BallisticsSummaryCard extends StatelessWidget {
   final RoundAnalysis analysis;
   final TargetScoringMode scoringMode;
 
+  Color _gradeColor(ScoreGrade grade) {
+    switch (grade) {
+      case ScoreGrade.excellent:
+        return const Color(0xFFE9BE4C);
+      case ScoreGrade.goodPlus:
+        return const Color(0xFF4DD0E1);
+      case ScoreGrade.pass:
+        return const Color(0xFF66BB6A);
+      case ScoreGrade.fail:
+        return const Color(0xFFFF6B6B);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final g = analysis.group;
     final hits = analysis.shots.where((s) => !s.isMiss).length;
     final isHitMiss = scoringMode == TargetScoringMode.hitMiss;
+    final eval = ScoreEvaluator.evaluateRound(
+      analysis: analysis,
+      scoringMode: scoringMode,
+    );
+    final gradeColor = _gradeColor(eval.grade);
+    final dist = eval.distribution;
 
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Hàng 1: Điểm số + Huy hiệu xếp loại + Ghi chú Word.
             Wrap(
-              spacing: 12,
-              runSpacing: 4,
-              alignment: WrapAlignment.spaceBetween,
+              spacing: 10,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
                   isHitMiss
@@ -958,27 +982,86 @@ class _BallisticsSummaryCard extends StatelessWidget {
                       : 'Tổng: ${analysis.totalScore}/${analysis.maxPossibleScore} điểm',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
-                Text(
-                  isHitMiss
-                      ? 'Trượt: ${analysis.missCount}'
-                      : 'Vòng 10: ${analysis.tenCount} (X: ${analysis.innerTenCount})',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: gradeColor.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: gradeColor),
+                  ),
+                  child: Text(
+                    'Xếp loại: ${eval.grade.labelVi}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: gradeColor,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: (eval.grade.isPassing ? Colors.green : Colors.red)
+                        .withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'Ghi chú Word: ${eval.grade.wordNote}',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: eval.grade.isPassing
+                          ? Colors.greenAccent.shade200
+                          : Colors.redAccent.shade100,
+                    ),
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+
+            // Hàng 2: Phân bố từng viên theo mức (5–6 Đạt, 7–8 Khá giỏi, 9–10 Giỏi).
+            if (dist != null) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  _MiniGradePill(
+                    label: 'Giỏi (9–10): ${dist.excellentCount}',
+                    color: const Color(0xFFE9BE4C),
+                  ),
+                  _MiniGradePill(
+                    label: 'Khá giỏi (7–8): ${dist.goodPlusCount}',
+                    color: const Color(0xFF4DD0E1),
+                  ),
+                  _MiniGradePill(
+                    label: 'Đạt (5–6): ${dist.passCount}',
+                    color: const Color(0xFF66BB6A),
+                  ),
+                  if (dist.failCount > 0)
+                    _MiniGradePill(
+                      label: 'KĐ (<5): ${dist.failCount}',
+                      color: const Color(0xFFFF6B6B),
+                    ),
+                ],
+              ),
+            ],
+
+            const SizedBox(height: 8),
             Text(
-              'MPI: ${analysis.mpiOffset == null ? '—' : ViFormatters.describeImpactOffset(analysis.mpiOffset!)}',
-              style: const TextStyle(fontSize: 13),
+              'MPI: ${analysis.mpiOffset == null ? '—' : ViFormatters.describeImpactOffset(analysis.mpiOffset!)}'
+              '${!isHitMiss ? '  •  Vòng 10: ${analysis.tenCount} (X: ${analysis.innerTenCount})' : ''}',
+              style: const TextStyle(fontSize: 12.5),
             ),
             if (g != null)
               Text(
                 'Độ chụm (ES): ${(g.extremeSpreadMm / 10).toStringAsFixed(2)} cm '
-                '(${g.extremeSpreadMm.toStringAsFixed(1)} mm) • '
-                '${analysis.extremeSpreadMoa!.toStringAsFixed(2)} MOA • '
-                '${analysis.extremeSpreadMil!.toStringAsFixed(2)} MIL '
-                '(@ ${analysis.distanceM.toStringAsFixed(0)}m)',
-                style: const TextStyle(fontSize: 13),
+                '(${analysis.extremeSpreadMoa!.toStringAsFixed(2)} MOA / '
+                '${analysis.extremeSpreadMil!.toStringAsFixed(2)} MIL)'
+                '${g.shotCount >= 2 ? ' • Tản X/Y: ${(g.horizontalSpreadMm / 10).toStringAsFixed(1)}/${(g.verticalSpreadMm / 10).toStringAsFixed(1)} cm' : ''}',
+                style: const TextStyle(fontSize: 12.5),
               ),
             if (analysis.sightCorrection != null) ...[
               const SizedBox(height: 4),
@@ -991,7 +1074,52 @@ class _BallisticsSummaryCard extends StatelessWidget {
                 ),
               ),
             ],
+
+            // Phân tích & nhận xét kỹ thuật bắn tự động.
+            if (eval.insights.isNotEmpty) ...[
+              const Divider(height: 16),
+              const Text(
+                'Phân tích & Đánh giá kỹ thuật:',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 4),
+              for (final tip in eval.insights)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Text(
+                    '• $tip',
+                    style: const TextStyle(fontSize: 12, height: 1.35),
+                  ),
+                ),
+            ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniGradePill extends StatelessWidget {
+  const _MiniGradePill({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: color,
         ),
       ),
     );

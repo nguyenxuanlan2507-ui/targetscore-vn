@@ -22,10 +22,10 @@ class ImageQualityThresholds {
   /// Phương sai Laplacian tối thiểu; dưới ngưỡng này → cảnh báo mờ nhòe.
   final double minLaplacianVariance;
 
-  /// Tỷ lệ pixel gần bão hoà sáng (>= 250) tối đa trên vùng ảnh.
+  /// Tỷ lệ pixel gần bão hoà sáng (>= 250) tối đa trên vùng bia.
   final double maxHighlightRatio;
 
-  /// Tỷ lệ pixel tối gắt (<= 10) tối đa.
+  /// Tỷ lệ pixel tối gắt (<= 10) tối đa trên vùng bia.
   final double maxShadowRatio;
 
   /// Tỷ lệ cạnh đối diện tối đa (đo độ nghiêng phối cảnh).
@@ -65,7 +65,8 @@ class ImageQualityReport {
 }
 
 /// Kiểm tra chất lượng ảnh trước khi đưa vào pipeline (mờ, cháy sáng, tối,
-/// lệch góc quá lớn). Có thể chạy đồng bộ hoặc trong Isolate.
+/// lệch góc quá lớn). Khi có mẫu bia và nhận diện được khung bia, đo độ nét
+/// và phơi sáng **trực tiếp trên vùng tờ bia** thay vì nền đất/trời xung quanh.
 class ImageQualityChecker {
   const ImageQualityChecker._();
 
@@ -99,7 +100,6 @@ class ImageQualityChecker {
           issues: [QualityIssue(QualityIssueKind.blurry, 'Không đọc được ảnh.')],
         );
       }
-      // Thu nhỏ về 800px để đo trong vài chục mili-giây.
       final longSide = math.max(bgr.cols, bgr.rows);
       final s = longSide > 800 ? 800.0 / longSide : 1.0;
       final small = s < 1.0
@@ -109,50 +109,15 @@ class ImageQualityChecker {
           : bgr;
 
       final gray = scope.add(cv.cvtColor(small, cv.COLOR_BGR2GRAY));
-      final lap = scope.add(cv.laplacian(gray, cv.MatType.CV_64FC1.value));
-      final (_, stddev) = cv.meanStdDev(lap);
-      final blurVar = stddev.val1 * stddev.val1;
-
       final totalPx = (gray.rows * gray.cols).toDouble();
-      final hiMat =
-          scope.add(cv.threshold(gray, 249, 255, cv.THRESH_BINARY).$2);
-      final loMat =
-          scope.add(cv.threshold(gray, 10, 255, cv.THRESH_BINARY_INV).$2);
-      final hiRatio = cv.countNonZero(hiMat) / totalPx;
-      final loRatio = cv.countNonZero(loMat) / totalPx;
-
       final issues = <QualityIssue>[];
-      if (blurVar < thresholds.minLaplacianVariance) {
-        issues.add(
-          QualityIssue(
-            QualityIssueKind.blurry,
-            'Ảnh có dấu hiệu mờ nhòe (độ nét ${blurVar.toStringAsFixed(0)} '
-            '< ${thresholds.minLaplacianVariance.toStringAsFixed(0)}). '
-            'Nên giữ chắc máy và chụp lại.',
-          ),
-        );
-      }
-      if (hiRatio > thresholds.maxHighlightRatio) {
-        issues.add(
-          QualityIssue(
-            QualityIssueKind.overexposed,
-            'Ảnh bị cháy sáng (${(hiRatio * 100).toStringAsFixed(0)}% vùng trắng gắt). '
-            'Tránh nắng gắt chiếu thẳng vào giấy bia.',
-          ),
-        );
-      }
-      if (loRatio > thresholds.maxShadowRatio) {
-        issues.add(
-          QualityIssue(
-            QualityIssueKind.underexposed,
-            'Ảnh quá tối hoặc ngược sáng (${(loRatio * 100).toStringAsFixed(0)}% vùng tối).',
-          ),
-        );
-      }
 
-      // Kiểm tra góc lệch phối cảnh & diện tích bia nếu có mẫu bia.
+      // 1. Thử tìm khung tờ bia trước để đo chất lượng ĐÚNG trên vùng giấy bia.
       double? areaFrac;
       double? skewRatio;
+      cv.Mat? targetMask;
+      double maskPx = totalPx;
+
       if (template != null) {
         try {
           final detected = CornerDetector.detect(
@@ -162,7 +127,6 @@ class ImageQualityChecker {
             imageRole: 'after',
           );
           final q = detected.points;
-          // Diện tích tứ giác (shoelace).
           var area2 = 0.0;
           for (var i = 0; i < 4; i++) {
             final a = q[i];
@@ -178,6 +142,22 @@ class ImageQualityChecker {
           final rH =
               math.max(hLeft, hRight) / math.max(math.min(hLeft, hRight), 1.0);
           skewRatio = math.max(rW, rH);
+
+          // Tạo mặt nạ vùng tờ bia để loại bỏ nền đất tối / bầu trời sáng gắt.
+          final poly = scope.add(
+            cv.VecVecPoint.fromList([
+              [for (final p in q) cv.Point(p.x.round(), p.y.round())],
+            ]),
+          );
+          final m = scope.add(
+            cv.Mat.zeros(gray.rows, gray.cols, cv.MatType.CV_8UC1),
+          );
+          cv.fillPoly(m, poly, cv.Scalar.all(255));
+          final nonZero = cv.countNonZero(m);
+          if (nonZero > 400) {
+            targetMask = m;
+            maskPx = nonZero.toDouble();
+          }
 
           if (areaFrac < thresholds.minTargetAreaFraction) {
             issues.add(
@@ -197,8 +177,6 @@ class ImageQualityChecker {
             );
           }
         } catch (_) {
-          // Không tìm được khung tự động không chặn kiểm tra; người dùng vẫn có
-          // thể tự kéo 4 góc hoặc chụp lại.
           issues.add(
             const QualityIssue(
               QualityIssueKind.skewed,
@@ -207,6 +185,52 @@ class ImageQualityChecker {
             ),
           );
         }
+      }
+
+      // 2. Đo độ nét (Laplacian variance) và tỷ lệ cháy sáng / tối trên vùng bia.
+      final lap = scope.add(cv.laplacian(gray, cv.MatType.CV_64FC1.value));
+      final (_, stddev) = targetMask != null
+          ? cv.meanStdDev(lap, mask: targetMask)
+          : cv.meanStdDev(lap);
+      final blurVar = stddev.val1 * stddev.val1;
+
+      final hiMat =
+          scope.add(cv.threshold(gray, 249, 255, cv.THRESH_BINARY).$2);
+      final loMat =
+          scope.add(cv.threshold(gray, 10, 255, cv.THRESH_BINARY_INV).$2);
+      if (targetMask != null) {
+        cv.bitwiseAND(hiMat, targetMask, dst: hiMat);
+        cv.bitwiseAND(loMat, targetMask, dst: loMat);
+      }
+      final hiRatio = cv.countNonZero(hiMat) / maskPx;
+      final loRatio = cv.countNonZero(loMat) / maskPx;
+
+      if (blurVar < thresholds.minLaplacianVariance) {
+        issues.add(
+          QualityIssue(
+            QualityIssueKind.blurry,
+            'Ảnh có dấu hiệu mờ nhòe (độ nét ${blurVar.toStringAsFixed(0)} '
+            '< ${thresholds.minLaplacianVariance.toStringAsFixed(0)}). '
+            'Nên giữ chắc máy và chụp lại.',
+          ),
+        );
+      }
+      if (hiRatio > thresholds.maxHighlightRatio) {
+        issues.add(
+          QualityIssue(
+            QualityIssueKind.overexposed,
+            'Vùng bia bị cháy sáng (${(hiRatio * 100).toStringAsFixed(0)}% vùng trắng gắt). '
+            'Tránh nắng gắt chiếu thẳng vào giấy bia.',
+          ),
+        );
+      }
+      if (loRatio > thresholds.maxShadowRatio) {
+        issues.add(
+          QualityIssue(
+            QualityIssueKind.underexposed,
+            'Vùng bia quá tối hoặc ngược sáng (${(loRatio * 100).toStringAsFixed(0)}% vùng tối).',
+          ),
+        );
       }
 
       return ImageQualityReport(

@@ -10,6 +10,7 @@ import 'package:xml/xml.dart';
 
 import '../../domain/entities/military_catalog.dart';
 import '../../domain/entities/session_models.dart';
+import '../../domain/scoring/score_evaluator.dart';
 import 'report_export_service.dart';
 
 typedef AssetBytesLoader = Future<Uint8List> Function(String assetPath);
@@ -136,6 +137,7 @@ class WordScoreRow {
     required this.totalText,
     required this.ratingText,
     required this.noteText,
+    this.grade,
   });
 
   final String fullName;
@@ -147,6 +149,7 @@ class WordScoreRow {
   final String totalText;
   final String ratingText;
   final String noteText;
+  final ScoreGrade? grade;
 }
 
 /// Dịch vụ xuất file Word (`.docx`) 100% OFFLINE dựa trên đúng các mẫu bảng điểm
@@ -213,24 +216,47 @@ class WordExportService {
       final group = grouped[key]!;
       final shooter = group.first.shooter;
 
-      // Chọn bản ghi đại diện cho mỗi vị trí bia (ưu tiên bản ĐÃ CHỐT mới nhất).
+      // Chọn bản ghi đại diện cho mỗi vị trí cột bia.
+      // Với bài K54 cơ bản (2 bia: 4b & 4c), nếu xạ thủ bắn 2 lượt liên tiếp
+      // trên cùng buổi thì tự ánh xạ Lần 1 → cột 0,1 và Lần 2 → cột 2,3 của K54 bài 1.
       final bySlot = <int, ExportableRound>{};
-      for (final item in group) {
-        final idx = item.round.targetSlotIndex;
-        final existing = bySlot[idx];
-        if (existing == null) {
-          bySlot[idx] = item;
-        } else if (item.round.isVerified && !existing.round.isVerified) {
-          bySlot[idx] = item;
-        } else if (item.round.isVerified == existing.round.isVerified &&
-            item.round.roundNumber >= existing.round.roundNumber) {
-          bySlot[idx] = item;
+      final isK54TwoSlot = session.weapon == WeaponType.k54 &&
+          session.courseCode == 'k54_bia_4b_4c';
+      if (isK54TwoSlot) {
+        final perSlotList = <int, List<ExportableRound>>{};
+        for (final item in group) {
+          (perSlotList[item.round.targetSlotIndex] ??= []).add(item);
+        }
+        for (final entry in perSlotList.entries) {
+          final list = entry.value
+            ..sort((a, b) => a.round.roundNumber.compareTo(b.round.roundNumber));
+          if (list.isNotEmpty && entry.key < 2) {
+            bySlot[entry.key] = list[0];
+          }
+          if (list.length >= 2 && entry.key < 2) {
+            bySlot[entry.key + 2] = list[1];
+          }
+        }
+      } else {
+        for (final item in group) {
+          final idx = item.round.targetSlotIndex;
+          final existing = bySlot[idx];
+          if (existing == null) {
+            bySlot[idx] = item;
+          } else if (item.round.isVerified && !existing.round.isVerified) {
+            bySlot[idx] = item;
+          } else if (item.round.isVerified == existing.round.isVerified &&
+              item.round.roundNumber >= existing.round.roundNumber) {
+            bySlot[idx] = item;
+          }
         }
       }
 
       final targetValues = <int, String>{};
       var totalRingScore = 0;
-      var hasRingSlot = false;
+      var maxRingScore = 0;
+      var ringShotsCount = 0;
+      var ringTargetsCount = 0;
       var hitTargetsCount = 0;
       var hitMissSlotsCount = 0;
       var hasDraft = false;
@@ -255,25 +281,25 @@ class WordExportService {
                 (item.round.targetSlotName ?? '').toLowerCase();
             if (nameLower.contains('8c')) hitBia8c = true;
           }
-          // Với bảng toàn bia chạm (STV Bài 2, Bài 3, TRL Bài 1): ghi 1 (trúng mục tiêu) / 0 (trượt).
-          // Với bảng kết hợp (STV Bài 1): ghi số viên trúng dạng `x/3` hoặc `1`/`0`.
-          targetValues[colIdx] = spec.isAllHitMiss
+          // Với bảng toàn bia chạm (STV Bài 2, Bài 3, TRL Bài 1): ghi 1 (trúng) / 0 (trượt).
+          // Với bảng kết hợp (STV Bài 1): ghi số viên trúng dạng `x/3` hoặc `0`.
+          targetValues[colIdx] = (spec.isAllHitMiss && ringTargetsCount == 0)
               ? (targetDestroyed ? '1' : '0')
               : (targetDestroyed ? '$hits/${item.round.declaredShots}' : '0');
         } else {
-          hasRingSlot = true;
+          ringTargetsCount++;
           totalRingScore += item.analysis.totalScore;
+          maxRingScore += item.analysis.maxPossibleScore;
+          ringShotsCount += item.round.declaredShots;
           targetValues[colIdx] = '${item.analysis.totalScore}';
         }
       }
 
+      final hasRingSlot = ringTargetsCount > 0;
+
       // Tính ô Tổng (`+` hoặc `Tổng điểm`).
       String totalText = '';
-      if (spec.isAllHitMiss) {
-        if (hitMissSlotsCount > 0) {
-          totalText = '$hitTargetsCount';
-        }
-      } else if (hasRingSlot && hitMissSlotsCount == 0) {
+      if (hasRingSlot && hitMissSlotsCount == 0) {
         totalText = '$totalRingScore';
       } else if (hasRingSlot && hitMissSlotsCount > 0) {
         totalText = '$totalRingScoređ/$hitTargetsCount bia';
@@ -281,23 +307,25 @@ class WordExportService {
         totalText = '$hitTargetsCount';
       }
 
-      // Xếp loại (`XL` / `Xếp loại`): chỉ tự điền khi biểu mẫu ghi rõ quy tắc,
-      // không tự bịa ngưỡng cho các bài có tiêu chuẩn riêng.
-      String ratingText = '';
-      if (spec.useStvBai2Rating && hitMissSlotsCount > 0) {
-        if (hitTargetsCount >= 4) {
-          ratingText = 'Giỏi';
-        } else if (hitTargetsCount == 3 && hitBia8c) {
-          ratingText = 'Khá';
-        } else if (hitTargetsCount >= 2) {
-          ratingText = 'Đạt';
-        } else {
-          ratingText = 'KĐ';
-        }
-      }
+      // Đánh giá xếp loại (`XL` / `Xếp loại`) và tự động ghi `"Đạt"` vào cột
+      // `GHI CHÚ` trong file Word cho các mức từ Đạt đến Giỏi!
+      final courseEval = ScoreEvaluator.evaluateCourseRow(
+        weapon: session.weapon,
+        courseCode: session.courseCode,
+        totalRingScore: totalRingScore,
+        maxRingScore: maxRingScore,
+        ringShotsCount: ringShotsCount,
+        ringTargetsCount: ringTargetsCount,
+        hitTargetsCount: hitTargetsCount,
+        hitMissTargetsCount: hitMissSlotsCount,
+        totalExpectedTargets: session.courseSlots.length,
+        hitBia8c: hitBia8c,
+      );
 
-      final notes = <String>[
-        if (hasDraft) 'Có loạt nháp',
+      final ratingText = courseEval?.ratingText ?? '';
+      final noteParts = <String>[
+        if (courseEval != null) courseEval.wordNoteText,
+        if (hasDraft) '(nháp)',
       ];
 
       result.add(
@@ -309,7 +337,8 @@ class WordExportService {
           targetValues: targetValues,
           totalText: totalText,
           ratingText: ratingText,
-          noteText: notes.join('; '),
+          noteText: noteParts.join(' '),
+          grade: courseEval?.grade,
         ),
       );
     }

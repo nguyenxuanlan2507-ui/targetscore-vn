@@ -114,31 +114,93 @@ class TfliteBulletHoleDetector implements BulletHoleDetector {
       );
       final kept = nonMaxSuppression(rawBoxes, iouThreshold);
 
+      final maskMat = VisionImageIo.fromPlanar(input.validMask, scope);
+      final diffMat = VisionImageIo.fromPlanar(input.diff, scope);
+      final useDiffFilter = input.baselineAligned != null;
+      double diffFloor = 0;
+      if (useDiffFilter) {
+        final cap = (input.tuning.minDiffThreshold * 1.5).roundToDouble();
+        final lowOnly = scope.add(
+          cv.threshold(diffMat, cap, cap, cv.THRESH_TRUNC).$2,
+        );
+        final (mean, stddev) = cv.meanStdDev(lowOnly, mask: maskMat);
+        diffFloor = math.max(14.0, mean.val1 + 2.5 * stddev.val1);
+      }
+
       final singleAreaMm2 = math.pi * math.pow(input.caliberMm / 2.0, 2);
-      return [
-        for (final box in kept)
-          () {
-            // Quy toạ độ từ letterbox về ảnh nắn phẳng gốc.
-            final cx = (box.cx - pad.padX) / pad.scale;
-            final cy = (box.cy - pad.padY) / pad.scale;
-            final wMm = (box.w / pad.scale) / input.pxPerMm;
-            final hMm = (box.h / pad.scale) / input.pxPerMm;
-            final areaMm2 = math.pi * (wMm / 2) * (hMm / 2);
-            final areaRatio = areaMm2 / singleAreaMm2;
-            final overlap =
-                areaRatio > input.tuning.maxSingleAreaFactor;
-            return DetectedHole(
-              xPx: cx,
-              yPx: cy,
-              areaMm2: areaMm2,
-              confidence: box.confidence,
-              estimatedCount: overlap ? math.max(2, areaRatio.round()) : 1,
-              suspectedOverlap: overlap,
-            );
-          }(),
-      ];
+      final detected = <DetectedHole>[];
+      for (final box in kept) {
+        // Quy toạ độ từ letterbox về ảnh nắn phẳng gốc.
+        final cx = (box.cx - pad.padX) / pad.scale;
+        final cy = (box.cy - pad.padY) / pad.scale;
+        final wPx = box.w / pad.scale;
+        final hPx = box.h / pad.scale;
+
+        // Lọc lai (Hybrid AI + Baseline-Diff): loại phát hiện ngoài mặt nạ hợp
+        // lệ và loại lỗ cũ của loạt trước trên bia 10 loạt.
+        if (!isBoxValidOnMaskAndDiff(
+          cx: cx,
+          cy: cy,
+          wPx: wPx,
+          hPx: hPx,
+          validMask: maskMat,
+          diffGray: useDiffFilter ? diffMat : null,
+          minPeakDiff: diffFloor,
+        )) {
+          continue;
+        }
+
+        final wMm = wPx / input.pxPerMm;
+        final hMm = hPx / input.pxPerMm;
+        final areaMm2 = math.pi * (wMm / 2) * (hMm / 2);
+        final areaRatio = areaMm2 / singleAreaMm2;
+        final overlap = areaRatio > input.tuning.maxSingleAreaFactor;
+        detected.add(
+          DetectedHole(
+            xPx: cx,
+            yPx: cy,
+            areaMm2: areaMm2,
+            confidence: box.confidence,
+            estimatedCount: overlap ? math.max(2, areaRatio.round()) : 1,
+            suspectedOverlap: overlap,
+          ),
+        );
+      }
+      return detected;
     } finally {
       scope.dispose();
+    }
+  }
+
+  /// Kiểm tra một phát hiện YOLO có nằm trong vùng bia hợp lệ và có tín hiệu
+  /// thay đổi thực sự so với ảnh TRƯỚC (triệt tiêu lỗ cũ trong chuỗi 10 loạt).
+  static bool isBoxValidOnMaskAndDiff({
+    required double cx,
+    required double cy,
+    required double wPx,
+    required double hPx,
+    required cv.Mat validMask,
+    cv.Mat? diffGray,
+    double minPeakDiff = 14.0,
+  }) {
+    final ix = cx.round();
+    final iy = cy.round();
+    if (ix < 0 || ix >= validMask.cols || iy < 0 || iy >= validMask.rows) {
+      return false;
+    }
+    if (validMask.atU8(iy, i1: ix) == 0) return false;
+    if (diffGray == null) return true;
+
+    final x0 = (cx - wPx * 0.4).floor().clamp(0, diffGray.cols - 1);
+    final y0 = (cy - hPx * 0.4).floor().clamp(0, diffGray.rows - 1);
+    final x1 = (cx + wPx * 0.4).ceil().clamp(x0 + 1, diffGray.cols);
+    final y1 = (cy + hPx * 0.4).ceil().clamp(y0 + 1, diffGray.rows);
+    final patch = diffGray.region(cv.Rect(x0, y0, x1 - x0, y1 - y0));
+    try {
+      final (_, maxVal, _, _) = cv.minMaxLoc(patch);
+      return maxVal >= minPeakDiff;
+    } finally {
+      patch.dispose();
     }
   }
 

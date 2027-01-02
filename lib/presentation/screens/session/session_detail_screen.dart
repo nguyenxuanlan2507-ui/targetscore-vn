@@ -13,6 +13,7 @@ import '../../../domain/ballistics/sight_adjustment.dart';
 import '../../../domain/entities/military_catalog.dart';
 import '../../../domain/entities/session_models.dart';
 import '../../../domain/entities/target_template.dart';
+import '../../../domain/scoring/score_evaluator.dart';
 import '../../providers/providers.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/vi_formatters.dart';
@@ -572,6 +573,31 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
                   .reversed
                   .toList();
 
+          // Tổng hợp phân tích điểm & xếp loại cho toàn bộ xạ thủ trong buổi bắn.
+          final analyzer = ref.read(roundAnalyzerProvider);
+          final evalRows = rounds.isEmpty
+              ? const <WordScoreRow>[]
+              : ref.read(wordExportProvider).buildRows(
+                    session: s,
+                    spec: wordSpec,
+                    rounds: [
+                      for (final r in rounds)
+                        ExportableRound(
+                          round: r,
+                          shooter:
+                              r.shooterId == null ? null : shooterMap[r.shooterId],
+                          analysis: analyzer.analyze(
+                            template: _templateForRound(r),
+                            holes: r.holes,
+                            caliberMm: s.caliberMm,
+                            rule: s.rule,
+                            distanceM: s.distanceM,
+                            declaredShots: r.declaredShots,
+                          ),
+                        ),
+                    ],
+                  );
+
           return ListView(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 96),
             children: [
@@ -732,6 +758,11 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
                   onReplaceSheet: () => _confirmReplaceSheet(prog),
                 ),
 
+              if (evalRows.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                _SessionGradingSummaryCard(rows: evalRows),
+              ],
+
               const SizedBox(height: 16),
 
               // Lịch sử ảnh các loạt bắn (lọc theo bia).
@@ -856,6 +887,184 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
             label: Text(label),
           );
         },
+      ),
+    );
+  }
+}
+
+/// Bảng phân tích & tổng hợp xếp loại của cả buổi bắn (xem trước cột XL & Ghi chú Word).
+class _SessionGradingSummaryCard extends StatelessWidget {
+  const _SessionGradingSummaryCard({required this.rows});
+
+  final List<WordScoreRow> rows;
+
+  Color _colorFor(ScoreGrade? g) {
+    switch (g) {
+      case ScoreGrade.excellent:
+        return AppTheme.heritageGold;
+      case ScoreGrade.goodPlus:
+        return const Color(0xFF4DD0E1);
+      case ScoreGrade.pass:
+        return AppTheme.olivePrimary;
+      case ScoreGrade.fail:
+        return AppTheme.heritageCrimson;
+      case null:
+        return AppTheme.textMuted;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final total = rows.length;
+    final passed = rows.where((r) => r.grade?.isPassing == true).length;
+    final excellent =
+        rows.where((r) => r.grade == ScoreGrade.excellent).length;
+    final goodPlus = rows.where((r) => r.grade == ScoreGrade.goodPlus).length;
+    final passOnly = rows.where((r) => r.grade == ScoreGrade.pass).length;
+    final failed = rows.where((r) => r.grade == ScoreGrade.fail).length;
+    final passPct = total == 0 ? 0.0 : (passed * 100.0 / total);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.analytics_outlined,
+                  color: AppTheme.heritageGold,
+                  size: 19,
+                ),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'PHÂN TÍCH & ĐÁNH GIÁ XẾP LOẠI',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.6,
+                      color: AppTheme.heritageGold,
+                    ),
+                  ),
+                ),
+                Text(
+                  'Đạt: $passed/$total (${passPct.toStringAsFixed(0)}%)',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.olivePrimary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                _CountBadge(
+                  label: 'Giỏi: $excellent',
+                  color: AppTheme.heritageGold,
+                ),
+                _CountBadge(
+                  label: 'Khá giỏi: $goodPlus',
+                  color: const Color(0xFF4DD0E1),
+                ),
+                _CountBadge(
+                  label: 'Đạt: $passOnly',
+                  color: AppTheme.olivePrimary,
+                ),
+                _CountBadge(
+                  label: 'KĐ: $failed',
+                  color: AppTheme.heritageCrimson,
+                ),
+              ],
+            ),
+            const Divider(height: 18),
+            for (final r in rows)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            r.rank.isEmpty
+                                ? r.fullName
+                                : '${r.rank} ${r.fullName}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13.5,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            'Tổng: ${r.totalText.isEmpty ? '—' : r.totalText} • Ghi chú Word: "${r.noteText}"',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: AppTheme.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _colorFor(r.grade).withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: _colorFor(r.grade).withValues(alpha: 0.7),
+                        ),
+                      ),
+                      child: Text(
+                        r.ratingText.isEmpty ? '—' : r.ratingText,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: _colorFor(r.grade),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CountBadge extends StatelessWidget {
+  const _CountBadge({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.45)),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
       ),
     );
   }

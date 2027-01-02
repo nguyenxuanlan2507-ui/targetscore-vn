@@ -13,6 +13,8 @@ class BulletHole {
     this.source = HoleSource.auto,
     this.flags = const {},
     this.areaMm2,
+    this.axisAngleRad,
+    this.axisLengthMm,
   });
 
   /// Mã định danh ổn định (để UI chỉnh sửa / kéo thả).
@@ -27,6 +29,13 @@ class BulletHole {
   /// Diện tích vùng ứng viên (mm²) nếu bộ phát hiện cung cấp.
   final double? areaMm2;
 
+  /// Hướng trục dài của vùng chồng lỗ (radian, hệ toạ độ bia y hướng lên)
+  /// giúp nút "Tách làm 2 lỗ" tách đúng phương vết rách thực tế.
+  final double? axisAngleRad;
+
+  /// Khoảng cách đỉnh hoặc chiều dài trục dài của vùng chồng lỗ (mm).
+  final double? axisLengthMm;
+
   double get xMm => center.x;
   double get yMm => center.y;
 
@@ -39,6 +48,8 @@ class BulletHole {
     HoleSource? source,
     Set<HoleFlag>? flags,
     double? areaMm2,
+    double? axisAngleRad,
+    double? axisLengthMm,
   }) {
     return BulletHole(
       id: id,
@@ -47,6 +58,8 @@ class BulletHole {
       source: source ?? this.source,
       flags: flags ?? this.flags,
       areaMm2: areaMm2 ?? this.areaMm2,
+      axisAngleRad: axisAngleRad ?? this.axisAngleRad,
+      axisLengthMm: axisLengthMm ?? this.axisLengthMm,
     );
   }
 

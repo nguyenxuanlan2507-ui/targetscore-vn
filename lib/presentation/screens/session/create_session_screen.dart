@@ -293,7 +293,67 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                           color: AppTheme.heritageGold,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          ActionChip(
+                            avatar: const Icon(Icons.looks_3, size: 16),
+                            label: const Text(
+                              'Mẫu nhanh: 3 bia tính điểm (90đ)',
+                              style: TextStyle(fontSize: 11.5),
+                            ),
+                            onPressed: () {
+                              setState(() {
+                                _customSlots = const [
+                                  CourseTargetSlot(
+                                    slotIndex: 0,
+                                    targetCode: 'bia_4',
+                                    displayName: 'Bia số 4',
+                                    scoringMode: TargetScoringMode.ring5To10,
+                                    templateId:
+                                        MilitaryCourseCatalog.templateBia4Id,
+                                  ),
+                                  CourseTargetSlot(
+                                    slotIndex: 1,
+                                    targetCode: 'bia_7',
+                                    displayName: 'Bia số 7',
+                                    scoringMode: TargetScoringMode.ring5To10,
+                                    templateId:
+                                        MilitaryCourseCatalog.templateBia4Id,
+                                  ),
+                                  CourseTargetSlot(
+                                    slotIndex: 2,
+                                    targetCode: 'bia_8',
+                                    displayName: 'Bia số 8',
+                                    scoringMode: TargetScoringMode.ring5To10,
+                                    templateId:
+                                        MilitaryCourseCatalog.templateBia4Id,
+                                  ),
+                                ];
+                              });
+                            },
+                          ),
+                          ActionChip(
+                            avatar: const Icon(Icons.looks_5, size: 16),
+                            label: const Text(
+                              'Mẫu nhanh: 5 bia chạm (STV Bài 3)',
+                              style: TextStyle(fontSize: 11.5),
+                            ),
+                            onPressed: () {
+                              setState(() {
+                                _customSlots = List<CourseTargetSlot>.from(
+                                  MilitaryCourseCatalog.coursesFor(
+                                    WeaponType.stv380,
+                                  ).firstWhere((c) => c.code == 'bai_3').slots,
+                                );
+                              });
+                            },
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
                       const Text(
                         'Chạm nút chế độ để đổi giữa Tính điểm 5–10 và Tính điểm chạm:',
                         style:

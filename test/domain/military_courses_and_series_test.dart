@@ -143,7 +143,7 @@ void main() {
         engine
             .scoreShot(
               template: bia4,
-              hole: const BulletHole(id: '2', center: Point2D(190, 0)),
+              hole: const BulletHole(id: '2', center: Point2D(290, 0)),
               caliberMm: 7.62,
               rule: ScoringRule.centerOnly,
             )
@@ -154,7 +154,7 @@ void main() {
         engine
             .scoreShot(
               template: bia4,
-              hole: const BulletHole(id: '3', center: Point2D(220, 0)),
+              hole: const BulletHole(id: '3', center: Point2D(320, 0)),
               caliberMm: 7.62,
               rule: ScoringRule.centerOnly,
             )

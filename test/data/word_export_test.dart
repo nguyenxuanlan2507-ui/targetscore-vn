@@ -386,5 +386,53 @@ void main() {
       expect(rows[81][2], 'Binh nhất');
       expect(rows[81][4], '29');
     });
+
+    test('K54 bắn cơ bản 2 bia (4b & 4c) 2 lượt liên tiếp tự điền đủ 4 cột trong K54 bài 1.docx',
+        () async {
+      final s = makeSession(WeaponType.k54, 'k54_bia_4b_4c');
+      final bytes = await svc.buildDocxBytes(
+        session: s,
+        rounds: [
+          makeRound(
+            roundNumber: 1,
+            slotIndex: 0,
+            slotName: 'Bia số 4b',
+            mode: TargetScoringMode.ring5To10,
+            shooter: shooter,
+            holes: hitHoles3, // 29
+          ),
+          makeRound(
+            roundNumber: 2,
+            slotIndex: 1,
+            slotName: 'Bia số 4c',
+            mode: TargetScoringMode.ring5To10,
+            shooter: shooter,
+            holes: const [BulletHole(id: 'a', center: Point2D(0, 0))], // 10
+          ),
+          makeRound(
+            roundNumber: 3,
+            slotIndex: 0,
+            slotName: 'Bia số 4b',
+            mode: TargetScoringMode.ring5To10,
+            shooter: shooter,
+            holes: const [BulletHole(id: 'b', center: Point2D(0, 0))], // 10
+          ),
+          makeRound(
+            roundNumber: 4,
+            slotIndex: 1,
+            slotName: 'Bia số 4c',
+            mode: TargetScoringMode.ring5To10,
+            shooter: shooter,
+            holes: hitHoles3, // 29
+          ),
+        ],
+      );
+      final rows = readScoreTableRows(bytes);
+      expect(rows[2][4], '29'); // Bia 4b Lần 1
+      expect(rows[2][5], '10'); // Bia 4c Lần 1
+      expect(rows[2][6], '10'); // Bia 4b Lần 2
+      expect(rows[2][7], '29'); // Bia 4c Lần 2
+      expect(rows[2][8], '78'); // Tổng
+    });
   });
 }

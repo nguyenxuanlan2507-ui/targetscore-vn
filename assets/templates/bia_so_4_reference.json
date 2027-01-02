@@ -3,7 +3,7 @@
   "id": "bia_so_4_reference",
   "type": "CONCENTRIC",
   "name": "Bia số 4 — Tính điểm vòng 5–10 (Mẫu tham khảo - cần hiệu chuẩn số đo thực)",
-  "description": "Mẫu cấu trúc JSON cho Bia số 4 chỉ tính điểm từ vòng 5 đến vòng 10 (ngoài vòng 5 = 0 điểm). Kích thước bên dưới là số tham khảo để kiểm thử, hãy hiệu chuẩn theo số đo thước thực tế tại đơn vị.",
+  "description": "Mẫu cấu trúc JSON cho Bia số 4 chỉ tính điểm từ vòng 5 đến vòng 10 (ngoài vòng 5 = 0 điểm). Tỷ lệ bán kính 50/100/150/200/250/300 mm trên khung 500×500 mm khớp tỷ lệ vòng thực tế, hãy hiệu chuẩn lại theo thước đo đơn vị nếu khác.",
   "requires_calibration": true,
   "calibration_note": "Mẫu tham khảo Bia số 4 (vòng 5–10) - cần hiệu chuẩn số đo thực",
   "width_mm": 500.0,
@@ -18,11 +18,11 @@
   },
   "rings": [
     { "score": 10, "radius_mm": 50.0 },
-    { "score": 9, "radius_mm": 80.0 },
-    { "score": 8, "radius_mm": 110.0 },
-    { "score": 7, "radius_mm": 140.0 },
-    { "score": 6, "radius_mm": 170.0 },
-    { "score": 5, "radius_mm": 200.0 }
+    { "score": 9, "radius_mm": 100.0 },
+    { "score": 8, "radius_mm": 150.0 },
+    { "score": 7, "radius_mm": 200.0 },
+    { "score": 6, "radius_mm": 250.0 },
+    { "score": 5, "radius_mm": 300.0 }
   ],
   "inner_ten_radius_mm": 25.0
 }

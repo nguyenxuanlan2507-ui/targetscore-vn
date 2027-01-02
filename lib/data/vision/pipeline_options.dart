@@ -7,7 +7,7 @@ class PipelineOptions {
     this.illuminationSigmaMm = 10.0,
     this.diffSmoothSigmaMm = 0.35,
     this.edgeMarginMm = 3.0,
-    this.orbFeatures = 3000,
+    this.orbFeatures = 2000,
     this.orbRatioTest = 0.75,
     this.minRegistrationInliers = 12,
     this.maxRegistrationScaleDeviation = 0.05,

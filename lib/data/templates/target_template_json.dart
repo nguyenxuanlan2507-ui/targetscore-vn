@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import '../../core/error/app_failure.dart';
 import '../../core/geometry/point2d.dart';
@@ -153,9 +154,13 @@ class TargetTemplateJson {
       );
     }
 
+    // Cho phép vòng ngoài cùng mở rộng tới nửa đường chéo tờ bia (vd vòng 5
+    // trên Bia số 4 thực tế nằm ở hai góc dưới của khung 500×500 mm).
     final outerRadius = sorted.last.radiusMm;
-    final halfMin = (widthMm < heightMm ? widthMm : heightMm) / 2;
-    if (outerRadius > halfMin + originOffset.norm) {
+    final halfDiag = math.sqrt(
+      (widthMm / 2) * (widthMm / 2) + (heightMm / 2) * (heightMm / 2),
+    );
+    if (outerRadius > halfDiag + originOffset.norm) {
       throw TemplateFormatException(
         'Vòng ngoài cùng (bán kính $outerRadius mm) vượt quá kích thước tờ bia '
         '(${widthMm}x$heightMm mm).',

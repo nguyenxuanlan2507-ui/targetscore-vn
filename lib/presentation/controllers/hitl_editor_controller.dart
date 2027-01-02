@@ -164,15 +164,21 @@ class HitlEditorController {
     _state = _rebuild(next, selectedHoleId: nextSel, dirty: true);
   }
 
-  /// Tách một lỗ (thường bị gắn cờ `SUSPECTED_OVERLAP`) thành 2 lỗ riêng biệt
-  /// đặt đối xứng cách nhau `0.7 * caliberMm` để người chấm tinh chỉnh vị trí.
-  void splitHoleIntoTwo(String id, {double angleRad = 0.0}) {
+  /// Tách một lỗ (thường bị gắn cờ `SUSPECTED_OVERLAP`) thành 2 lỗ riêng biệt.
+  ///
+  /// Tự động dùng đúng hướng trục vết rách (`orig.axisAngleRad`) và khoảng cách
+  /// đỉnh (`orig.axisLengthMm`) do CV đo được nếu người gọi không chỉ định góc.
+  void splitHoleIntoTwo(String id, {double? angleRad}) {
     final idx = _state.holes.indexWhere((h) => h.id == id);
     if (idx < 0) return;
     final orig = _state.holes[idx];
-    final halfSep = math.max(1.5, caliberMm * 0.38);
-    final dx = halfSep * math.cos(angleRad);
-    final dy = halfSep * math.sin(angleRad);
+    final effectiveAngle = angleRad ?? orig.axisAngleRad ?? 0.0;
+    final defaultHalf = math.max(1.5, caliberMm * 0.38);
+    final halfSep = orig.axisLengthMm != null
+        ? (orig.axisLengthMm! * 0.5).clamp(caliberMm * 0.25, caliberMm * 0.55)
+        : defaultHalf;
+    final dx = halfSep * math.cos(effectiveAngle);
+    final dy = halfSep * math.sin(effectiveAngle);
 
     final stamp = DateTime.now().microsecondsSinceEpoch;
     final h1 = BulletHole(
